@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Supabase 连接诊断</title></head>
+<body style="font-family:monospace;padding:24px;background:#1a1a1a;color:#d4cec0;">
+<h2>Supabase 连接诊断工具</h2>
+<div id="log" style="background:#111;padding:16px;border-radius:8px;white-space:pre-wrap;font-size:13px;line-height:1.8;"></div>
+<script>
+const SUPABASE_URL = 'https://buqrmgkfvzsjjkygtetx.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1cXJtZ2tmdnpzampreWd0ZXR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg5MTAyMzksImV4cCI6MjA5NDQ4NjIzOX0.dSk-qJucHreNc0YUiiAfKEtbjtZ1Zsiqpn1IZPx67q4';
+const SUPABASE_SERVICE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1cXJtZ2tmdnpzampreWd0ZXR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3ODkxMDIzOSwiZXhwIjoyMDk0NDg2MjM5fQ.LEFXZgnAZtqobGLqoRwHIwzIn6moeeE3u7w_x24-Ca0';
+const log = document.getElementById('log');
+
+function addLog(msg, color) {
+  const line = document.createElement('div');
+  line.style.color = color || '#d4cec0';
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  log.appendChild(line);
+}
+
+async function runTests() {
+  addLog('=== 开始诊断 ===', '#A9803D');
+
+  // Test 1: Simple GET with apikey in URL only (no custom headers)
+  addLog('\n--- Test 1: GET apikey in URL query param only ---');
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/users?select=user_id&limit=1&apikey=${encodeURIComponent(SUPABASE_ANON)}`;
+    addLog(`URL: ${url.substring(0, 80)}...`);
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    addLog(`Status: ${res.status} ${res.statusText}`, res.ok ? '#5a9e6f' : '#b44a4d');
+    const data = await res.text();
+    addLog(`Response: ${data.substring(0, 200)}`);
+  } catch (e) {
+    addLog(`ERROR: ${e.name}: ${e.message}`, '#b44a4d');
+  }
+
+  // Test 2: GET with apikey in header only
+  addLog('\n--- Test 2: GET apikey in header only ---');
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/users?select=user_id&limit=1`, {
+      headers: { 'apikey': SUPABASE_ANON },
+      signal: AbortSignal.timeout(8000),
+    });
+    addLog(`Status: ${res.status} ${res.statusText}`, res.ok ? '#5a9e6f' : '#b44a4d');
+    const data = await res.text();
+    addLog(`Response: ${data.substring(0, 200)}`);
+  } catch (e) {
+    addLog(`ERROR: ${e.name}: ${e.message}`, '#b44a4d');
+  }
+
+  // Test 3: GET with BOTH header + URL apikey
+  addLog('\n--- Test 3: GET apikey in BOTH header + URL ---');
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/users?select=user_id&limit=1&apikey=${encodeURIComponent(SUPABASE_ANON)}`;
+    const res = await fetch(url, {
+      headers: { 'apikey': SUPABASE_ANON },
+      signal: AbortSignal.timeout(8000),
+    });
+    addLog(`Status: ${res.status} ${res.statusText}`, res.ok ? '#5a9e6f' : '#b44a4d');
+    const data = await res.text();
+    addLog(`Response: ${data.substring(0, 200)}`);
+  } catch (e) {
+    addLog(`ERROR: ${e.name}: ${e.message}`, '#b44a4d');
+  }
+
+  // Test 4: Auth login
+  addLog('\n--- Test 4: Auth login (email+password) ---');
+  try {
+    const url = `${SUPABASE_URL}/auth/v1/token?grant_type=password&apikey=${encodeURIComponent(SUPABASE_ANON)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_ANON, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: '2024301121018@whu.edu.cn', password: 'Enya2026' }),
+      signal: AbortSignal.timeout(15000),
+    });
+    addLog(`Status: ${res.status} ${res.statusText}`, res.ok ? '#5a9e6f' : '#b44a4d');
+    const data = await res.json();
+    if (data.access_token) {
+      addLog('LOGIN SUCCESS! Token received.', '#5a9e6f');
+      addLog(`User: ${data.user?.email}`);
+    } else {
+      addLog(`Response: ${JSON.stringify(data).substring(0, 300)}`, '#b44a4d');
+    }
+  } catch (e) {
+    addLog(`ERROR: ${e.name}: ${e.message}`, '#b44a4d');
+  }
+
+  // Test 5: CORS preflight check
+  addLog('\n--- Test 5: Environment info ---');
+  addLog(`User-Agent: ${navigator.userAgent.substring(0, 80)}`);
+  addLog(`Protocol: ${location.protocol}`);
+  addLog(`Host: ${location.host}`);
+  
+  // Check if fetch is available
+  addLog(`fetch available: ${typeof fetch}`);
+  addLog(`AbortSignal available: ${typeof AbortSignal}`);
+
+  addLog('\n=== 诊断完成 ===', '#A9803D');
+  addLog('\n请截图发给我，我根据结果修复 admin.html');
+}
+
+runTests();
+</script>
+</body>
+</html>

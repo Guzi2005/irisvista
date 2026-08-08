@@ -1,0 +1,147 @@
+@import url('https://fonts.googleapis.com/css2?family=Long+Cang&family=Ma+Shan+Zheng&family=Playfair+Display:wght@700&family=Zhi+Mang+Xing&family=Calistoga&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* IrisVista 藏式美学配色核心 */
+  --color-iris-primary: #408C91;     /* 藏青绿 - 高原湖泊 */
+  --color-iris-secondary: #C5B789;   /* 高原米黄 - 羊毛/土地 */
+  --color-iris-accent: #2E5575;      /* 深藏蓝 - 夜空 */
+  --color-iris-sage: #8A987F;        /* 高原灰绿 - 草甸 */
+  --color-iris-brown: #7B6637;       /* 深褐 - 牛毛 */
+  --color-iris-gold: #A9803D;        /* 藏金 - 寺院金顶 */
+  --color-iris-dark-teal: #3B615A;   /* 暗青绿 */
+  --color-iris-dark-brown: #36271D;  /* 深褐黑 */
+  --color-iris-terra: #AD4C4E;       /* 藏红 */
+
+  /* Iris 品牌色 - 鸢尾紫系统 */
+  --color-iris-brand: #5B4A9C;       /* 鸢尾紫 */
+  --color-iris-brand-deep: #3D2B7A;  /* 深鸢尾 */
+  --color-iris-brand-light: #B8A9E8; /* 浅鸢尾 */
+  --color-iris-brand-blue: #4A90D9;  /* 鸢尾蓝 */
+
+  /* 莫兰蒂虹彩渐变 - 斜向排列 */
+  --background-iris-morandi: linear-gradient(135deg, #b87c7c 0%, #c4a484 20%, #d1c18d 40%, #9ca893 60%, #8da2b5 80%, #9a8bb1 100%);
+
+  /* 虹彩文字 (Vibrant Rainbow - Emoji Style) */
+  --background-iris-rainbow-vibrant: linear-gradient(
+    180deg,
+    #ff0000 0%,
+    #ff7f00 16.6%,
+    #ffff00 33.3%,
+    #00ff00 50%,
+    #0000ff 66.6%,
+    #4b0082 83.3%,
+    #8b00ff 100%
+  );
+
+  /* 古朴七彩色 (Tibetan Heritage Spectrum) */
+  --background-iris-tibetan: linear-gradient(90deg, #5B4A9C, #4A90D9, #408C91, #8A987F, #A9803D, #AD4C4E, #C5B789);
+
+  /* 字体配置 */
+  --font-serif: "Noto Serif SC", serif;
+  --font-display: "Playfair Display", serif;
+  --font-calligraphy: "Ma Shan Zheng", cursive;
+  --font-calligraphy-thin: "Zhi Mang Xing", cursive;
+  --font-calligraphy-elegant: "Long Cang", cursive;
+  --font-sans: "Inter", "Noto Sans SC", sans-serif;
+  --font-calistoga: "Calistoga", serif;
+}
+
+@layer base {
+  body {
+    @apply bg-iris-secondary/10 text-iris-dark-brown font-sans antialiased;
+    scroll-behavior: smooth;
+  }
+  
+  h1, h2, h3, h4 {
+    @apply font-serif tracking-tight;
+  }
+}
+
+/* 自定义辅助样式 */
+.magazine-card-hover {
+  @apply transition-all duration-300 hover:shadow-2xl hover:-translate-y-2;
+}
+
+.straight-border {
+  @apply border border-iris-secondary/40;
+}
+
+/* 莫兰蒂虹彩文字 */
+.text-morandi-rainbow {
+  background: var(--background-iris-morandi);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 古朴七彩色文字 */
+.text-tibetan-rainbow {
+  background: var(--background-iris-tibetan);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 虹彩文字 (Vibrant Rainbow) */
+.text-rainbow-vibrant {
+  background: var(--background-iris-rainbow-vibrant);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 交互频谱文字 */
+.text-interactive-spectrum {
+  background: linear-gradient(var(--spectrum-angle, 0deg), 
+    #ff0000 0%, 
+    #ff7f00 16%, 
+    #ffff00 33%, 
+    #00ff00 50%, 
+    #0000ff 66%, 
+    #4b0082 83%, 
+    #8b00ff 100%
+  );
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  transition: background 0.3s ease;
+}
+
+/* 动态虹彩边框 - 使用莫兰蒂色 */
+.iris-border {
+  position: relative;
+}
+.iris-border::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--background-iris-morandi);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s ease;
+}
+.group:hover .iris-border::after {
+  transform: scaleX(1);
+}
+
+/* ========== Preference Panel Animation ========== */
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-slide-in-right {
+  animation: slideInRight 0.3s ease-out;
+}
+
+/* Hide scrollbar but keep scrolling */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

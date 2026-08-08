@@ -1,0 +1,246 @@
+import React, { useState, useEffect } from 'react';
+import { X, ChevronRight } from 'lucide-react';
+
+interface DeckItem {
+  id: string;
+  image: string;
+  title: string;
+  author: string;
+  views: number;
+}
+
+interface CardDeckProps {
+  items: DeckItem[];
+  onItemClick: (id: string) => void;
+  onViewMore: () => void;
+}
+
+const CAPSULE_COLORS = [
+  { bg: 'rgba(255,183,178,0.35)', text: '#c45c52' },
+  { bg: 'rgba(255,223,186,0.35)', text: '#b8832a' },
+  { bg: 'rgba(255,255,186,0.35)', text: '#9a8f1a' },
+  { bg: 'rgba(186,255,201,0.35)', text: '#2d8a4a' },
+  { bg: 'rgba(186,225,255,0.35)', text: '#2a6fa8' },
+  { bg: 'rgba(216,186,255,0.35)', text: '#6b3fa8' },
+  { bg: 'rgba(255,186,223,0.35)', text: '#a83d6e' },
+  { bg: 'rgba(186,255,255,0.35)', text: '#1a8a8a' },
+];
+
+function getCapsuleColor(index: number) {
+  return CAPSULE_COLORS[index % CAPSULE_COLORS.length];
+}
+
+export const CardDeck: React.FC<CardDeckProps> = ({ items, onItemClick, onViewMore }) => {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [selectedItem, setSelectedItem] = useState<DeckItem | null>(null);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedItem(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
+  const displayCount = Math.min(items.length, 15);
+  const cardW = 200;
+  const step = 52; // overlap step — fixed layout, visual offset only on hover
+  const totalW = cardW + displayCount * step;
+
+  // Arc: center flat, edges fan out
+  const getArc = (idx: number, total: number) => {
+    const c = (total - 1) / 2;
+    return (idx - c) * 2.2;
+  };
+
+  return (
+    <div className="w-full">
+      {/* Deck container — cards are statically positioned, hover only affects visual transform */}
+      <div className="flex justify-center overflow-hidden" style={{ minHeight: '420px' }}>
+        <div
+          className="relative flex items-end"
+          style={{ width: `${totalW}px`, height: '380px' }}
+        >
+          {items.slice(0, displayCount).map((item, idx) => {
+            const isHov = hoveredIdx === idx;
+            const isOther = hoveredIdx !== null && hoveredIdx !== idx;
+            const baseLeft = idx * step;
+            const arc = getArc(idx, displayCount + 1);
+
+            return (
+              <div
+                key={item.id}
+                className="absolute bottom-0 cursor-pointer"
+                // FIXED position — never moves on hover. Only the inner card transforms visually.
+                style={{
+                  left: `${baseLeft}px`,
+                  width: `${cardW}px`,
+                  zIndex: isHov ? 50 : displayCount - idx + 2,
+                  // Static hit-area: no transform here!
+                }}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                onClick={() => setSelectedItem(item)}
+              >
+                {/* Inner card — this is what visually moves */}
+                <div
+                  style={{
+                    transform: isHov
+                      ? `translateY(-55px) scale(1.06) rotate(${arc - 1.5}deg)`
+                      : isOther
+                      ? `translateX(6px) rotate(${arc}deg)`
+                      : `rotate(${arc}deg)`,
+                    transformOrigin: 'bottom center',
+                    transition: 'transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                  }}
+                >
+                  <div
+                    className="rounded-xl overflow-hidden shadow-lg border-2 border-white/80"
+                    style={{
+                      boxShadow: isHov
+                        ? '0 20px 40px rgba(0,0,0,0.25), 0 0 0 1px rgba(200,169,110,0.25)'
+                        : '0 4px 12px rgba(0,0,0,0.12)',
+                      transition: 'box-shadow 0.35s ease',
+                    }}
+                  >
+                    <div className="aspect-[3/4] relative overflow-hidden bg-gray-100">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                        draggable={false}
+                      />
+                      <div
+                        className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent flex flex-col justify-end p-3.5"
+                        style={{
+                          opacity: isHov ? 1 : 0,
+                          transition: 'opacity 0.25s ease',
+                        }}
+                      >
+                        <p className="text-white text-sm font-medium truncate mb-1.5">{item.title}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium backdrop-blur-sm"
+                            style={{
+                              backgroundColor: getCapsuleColor(idx).bg,
+                              color: getCapsuleColor(idx).text,
+                            }}
+                          >
+                            {item.author}
+                          </span>
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium backdrop-blur-sm"
+                            style={{
+                              backgroundColor: getCapsuleColor(idx + 3).bg,
+                              color: getCapsuleColor(idx + 3).text,
+                            }}
+                          >
+                            {item.views.toLocaleString()} views
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* View More card */}
+          {items.length > 0 && (
+            <div
+              className="absolute bottom-0 cursor-pointer"
+              style={{
+                left: `${displayCount * step}px`,
+                width: `${cardW}px`,
+                zIndex: hoveredIdx === displayCount ? 50 : 1,
+              }}
+              onMouseEnter={() => setHoveredIdx(displayCount)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              onClick={onViewMore}
+            >
+              <div
+                style={{
+                  transform: hoveredIdx === displayCount
+                    ? `translateY(-55px) scale(1.06) rotate(${getArc(displayCount, displayCount + 1) - 1.5}deg)`
+                    : hoveredIdx !== null && hoveredIdx !== displayCount
+                    ? `translateX(6px) rotate(${getArc(displayCount, displayCount + 1)}deg)`
+                    : `rotate(${getArc(displayCount, displayCount + 1)}deg)`,
+                  transformOrigin: 'bottom center',
+                  transition: 'transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                }}
+              >
+                <div
+                  className="rounded-xl overflow-hidden shadow-lg border-2 border-white/80 bg-white flex items-center justify-center"
+                  style={{
+                    height: `${cardW * 4 / 3}px`,
+                    boxShadow: hoveredIdx === displayCount
+                      ? '0 20px 40px rgba(0,0,0,0.25)'
+                      : '0 4px 12px rgba(0,0,0,0.12)',
+                    transition: 'box-shadow 0.35s ease',
+                  }}
+                >
+                  <div className="flex flex-col items-center gap-2.5 text-iris-dark-brown/50">
+                    <div className="w-10 h-10 rounded-full border-2 border-iris-dark-brown/30 flex items-center justify-center">
+                      <ChevronRight size={20} />
+                    </div>
+                    <span className="text-xs font-medium tracking-wide">View More</span>
+                    <span className="text-[10px] text-iris-dark-brown/40">{items.length} 张</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Detail modal */}
+      {selectedItem && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+          onClick={() => setSelectedItem(null)}
+        >
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+          <div
+            className="relative bg-white rounded-2xl overflow-hidden shadow-2xl max-w-lg w-full"
+            style={{ animation: 'zoomIn 0.2s ease' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setSelectedItem(null)}
+              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center hover:bg-black/60 transition-colors"
+            >
+              <X size={14} />
+            </button>
+            <div className="aspect-[4/5] relative">
+              <img src={selectedItem.image} alt={selectedItem.title} className="w-full h-full object-cover" />
+            </div>
+            <div className="p-5">
+              <h3 className="text-lg font-serif font-bold text-iris-dark-brown">{selectedItem.title}</h3>
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
+                <span
+                  className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium"
+                  style={{ backgroundColor: getCapsuleColor(0).bg, color: getCapsuleColor(0).text }}
+                >
+                  {selectedItem.author}
+                </span>
+                <span
+                  className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium"
+                  style={{ backgroundColor: getCapsuleColor(3).bg, color: getCapsuleColor(3).text }}
+                >
+                  {selectedItem.views.toLocaleString()} views
+                </span>
+              </div>
+              <button
+                onClick={() => { setSelectedItem(null); onItemClick(selectedItem.id); }}
+                className="mt-5 w-full py-2.5 bg-iris-primary text-white text-sm font-medium rounded-lg hover:bg-iris-primary/90 transition-colors"
+              >
+                查看详情
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

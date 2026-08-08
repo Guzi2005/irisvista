@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IrisVista · 染料百科 · Dye Encyclopedia</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+Tibetan&family=Noto+Sans+Yi&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0f1117;color:#e0dcd4;font-family:'Noto Sans SC',system-ui,sans-serif;overflow:hidden;height:100vh}
+#app{width:100%;height:100%;position:relative}
+svg{width:100%;height:100%}
+
+/* 连线 */
+.link{stroke-opacity:.35;stroke-width:1.5;transition:stroke-opacity .2s}
+.link.highlighted{stroke-opacity:.85;stroke-width:2.5}
+.link.dimmed{stroke-opacity:.06}
+
+/* 颜色节点 */
+.color-node{cursor:pointer;transition:filter .2s}
+.color-node:hover{filter:brightness(1.2)}
+.color-node.dimmed{opacity:.15}
+.color-node .label-cn{font-size:11px;font-weight:500;fill:#fff;text-anchor:middle;pointer-events:none}
+.color-node .label-native{font-size:10px;fill:rgba(255,255,255,.75);text-anchor:middle;pointer-events:none}
+.color-node .label-native-tib{font-family:'Noto Sans Tibetan',sans-serif}
+.color-node .label-native-yi{font-family:'Noto Sans Yi','Noto Sans SC',sans-serif}
+
+/* 染料节点 */
+.dye-node{cursor:pointer;transition:opacity .2s}
+.dye-node:hover .dye-rect{filter:brightness(1.15)}
+.dye-node.dimmed{opacity:.15}
+.dye-rect{rx:8;ry:8;transition:filter .2s}
+.dye-label{font-size:11px;font-weight:500;fill:#e0dcd4;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+
+/* Tooltip */
+.tooltip{position:fixed;pointer-events:none;background:rgba(18,20,28,.95);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 16px;max-width:320px;font-size:12.5px;line-height:1.7;color:#c8c4bc;backdrop-filter:blur(12px);box-shadow:0 8px 32px rgba(0,0,0,.5);z-index:100;opacity:0;transition:opacity .15s}
+.tooltip.show{opacity:1}
+.tooltip .tt-title{font-size:14px;font-weight:600;color:#f0ece4;margin-bottom:4px}
+.tooltip .tt-native{font-size:12px;color:#a0a0a0;margin-bottom:8px}
+.tooltip .tt-native-tib{font-family:'Noto Sans Tibetan',sans-serif}
+.tooltip .tt-native-yi{font-family:'Noto Sans Yi','Noto Sans SC',sans-serif}
+.tooltip .tt-row{display:flex;justify-content:space-between;gap:16px}
+.tooltip .tt-key{color:#888}
+.tooltip .tt-val{color:#d0ccc4;text-align:right}
+.tooltip .tt-hex-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:4px;border:1px solid rgba(255,255,255,.2)}
+.tooltip .tt-desc{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);color:#999}
+.tooltip .tt-type-badge{display:inline-block;font-size:10px;padding:1px 7px;border-radius:4px;margin-left:4px;vertical-align:middle}
+
+/* 图例 */
+.legend{position:absolute;top:20px;left:20px;background:rgba(18,20,28,.85);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:14px 18px;backdrop-filter:blur(8px);font-size:12px}
+.legend h3{font-size:13px;font-weight:600;margin-bottom:10px;color:#d0ccc4;letter-spacing:.04em}
+.legend-item{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:#a0a0a0}
+.legend-dot{width:10px;height:10px;border-radius:3px}
+
+/* 彝族三色体系 */
+.yi-trigram{position:absolute;top:20px;right:20px;background:rgba(18,20,28,.85);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:14px 18px;backdrop-filter:blur(8px);font-size:12px;opacity:0;pointer-events:none;transform:translateY(-8px);transition:opacity .35s ease,transform .35s ease}
+.yi-trigram h3{font-size:13px;font-weight:600;margin-bottom:10px;color:#d0ccc4;letter-spacing:.04em}
+.yi-tri{display:flex;gap:8px;margin-bottom:8px}
+.yi-card{width:80px;border-radius:8px;padding:10px 8px;text-align:center}
+.yi-card .yi-char{font-size:22px;font-weight:700;margin-bottom:2px}
+.yi-card .yi-name{font-size:12px;margin-bottom:1px}
+.yi-card .yi-meaning{font-size:9px;color:rgba(255,255,255,.5)}
+
+/* 标题 */
+.title-bar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
+.title-bar h1{font-size:15px;font-weight:500;color:rgba(255,255,255,.4);letter-spacing:.08em}
+.title-bar p{font-size:11px;color:rgba(255,255,255,.2);margin-top:2px}
+
+/* 节点类型切换 */
+.controls{position:absolute;bottom:20px;right:20px;display:flex;gap:6px}
+.ctrl-btn{background:rgba(18,20,28,.8);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 12px;color:#a0a0a0;font-size:11px;cursor:pointer;transition:all .2s;font-family:inherit}
+.ctrl-btn:hover{background:rgba(30,32,42,.9);color:#e0dcd4}
+.ctrl-btn.active{background:rgba(60,60,80,.6);color:#f0ece4;border-color:rgba(255,255,255,.2)}
+
+/* Toast 提示 */
+.toast{position:fixed;top:24px;left:50%;transform:translateX(-50%) translateY(-20px);background:rgba(30,32,42,.95);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:10px 20px;font-size:12.5px;color:#e0dcd4;backdrop-filter:blur(8px);opacity:0;transition:all .3s ease;pointer-events:none;z-index:200;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast .toast-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:6px;border:1px solid rgba(255,255,255,.2)}
+.yi-trigram.visible{opacity:1;pointer-events:auto;transform:translateY(0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <svg id="graph"></svg>
+
+  <div class="legend">
+    <h3>染料类型</h3>
+    <div class="legend-item"><div class="legend-dot" style="background:#639922"></div>植物染料</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>矿物染料</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#EF9F27"></div>动物来源</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7F77DD"></div>复合/套染</div>
+  </div>
+
+  <div class="yi-trigram" id="yiTrigram">
+    <h3>彝族三色体系</h3>
+    <div class="yi-tri">
+      <div class="yi-card" style="background:#1a1a1a">
+        <div class="yi-char" style="color:#e8e0d0;font-family:'Noto Sans Yi',sans-serif">ꁰ</div>
+        <div class="yi-name" style="color:#b0a898">黑 · 土地</div>
+        <div class="yi-meaning">高贵·庄重</div>
+      </div>
+      <div class="yi-card" style="background:#b83020">
+        <div class="yi-char" style="color:#f5d8c8;font-family:'Noto Sans Yi',sans-serif">ꀄ</div>
+        <div class="yi-name" style="color:#f0c0a8">红 · 天空</div>
+        <div class="yi-meaning">勇敢·火与太阳</div>
+      </div>
+      <div class="yi-card" style="background:#c88010">
+        <div class="yi-char" style="color:#fff3d0;font-family:'Noto Sans Yi',sans-serif">ꐖ</div>
+        <div class="yi-name" style="color:#ffe0a0">黄 · 人类</div>
+        <div class="yi-meaning">富裕·光明</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="title-bar">
+    <h1>IrisVista · 藏彝传统染料知识图谱</h1>
+    <p>拖拽节点 · 滚轮缩放 · 悬浮查看详情</p>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl-btn active" data-filter="all">全部</button>
+    <button class="ctrl-btn" data-filter="tibetan">藏族</button>
+    <button class="ctrl-btn" data-filter="yi">彝族</button>
+    <button class="ctrl-btn" data-filter="shared">共享</button>
+  </div>
+</div>
+
+<script>
+const DYE_TYPE_COLORS = {
+  plant: '#639922', mineral: '#378ADD', animal: '#EF9F27',
+  gem: '#E86FBB', mixed: '#7F77DD', synthetic: '#888'
+};
+const DYE_TYPE_LABELS = {
+  plant: '植物', mineral: '矿物', animal: '动物',
+  gem: '宝石', mixed: '套染', synthetic: '合成'
+};
+
+// ==================== 数据 ====================
+const colors = [
+  // 藏族红色系
+  { id:1,  name:'赭红', hex:'#a03030', nativeTib:'མཚལ་དམར', ethnic:'tibetan' },
+  { id:2,  name:'深红', hex:'#8b2020', nativeTib:'རྒྱ་སྐེགས', ethnic:'tibetan' },
+  { id:3,  name:'橘红', hex:'#c06030', nativeTib:'གུར་གུམ་དམར', ethnic:'tibetan' },
+  { id:4,  name:'棕赭', hex:'#7a3520', nativeTib:'ས་ཁྲག', ethnic:'tibetan' },
+  // 藏族蓝色系
+  { id:5,  name:'靛蓝', hex:'#1b3e6e', nativeTib:'སྔོ་མ', ethnic:'tibetan' },
+  { id:6,  name:'天青', hex:'#2a506a', nativeTib:'གནམ་སྔོ', ethnic:'tibetan' },
+  { id:7,  name:'花青', hex:'#37618a', nativeTib:'མེ་ཏོག་སྔོ', ethnic:'tibetan' },
+  // 藏族黄色系
+  { id:8,  name:'深黄', hex:'#c08820', nativeTib:'ཆུ་རྩི་སེར', ethnic:'tibetan' },
+  { id:9,  name:'姜黄', hex:'#d4a830', nativeTib:'གར་ཚ་སེར', ethnic:'tibetan' },
+  { id:10, name:'黄柏黄', hex:'#9a7010', nativeTib:'ལྕང་མ་སེར', ethnic:'tibetan' },
+  // 藏族绿色系
+  { id:11, name:'草绿', hex:'#3a7048', nativeTib:'ཤོ་ཝང', ethnic:'tibetan' },
+  { id:12, name:'苔绿', hex:'#2e5835', nativeTib:'བང་རྩེན', ethnic:'tibetan' },
+  { id:13, name:'翠绿', hex:'#4a7850', nativeTib:'ཉ་ཆོལ', ethnic:'tibetan' },
+  // 藏族棕黑白
+  { id:14, name:'核桃黑', hex:'#3a2510', nativeTib:'སྟར་བུ་ནག', ethnic:'tibetan' },
+  { id:15, name:'荞麦褐', hex:'#4a3828', nativeTib:'བྱི་རུ་གཤོང', ethnic:'tibetan' },
+  { id:16, name:'羊毛原白', hex:'#d8d0c0', nativeTib:'བལ་དཀར', ethnic:'tibetan' },
+  { id:17, name:'紫红', hex:'#6a4a30', nativeTib:'གུར་གུམ་སྐྱ', ethnic:'tibetan' },
+  // 彝族红色系
+  { id:18, name:'茜草红', hex:'#b03020', nativeYi:'ꌺꑊꀄ', ethnic:'yi' },
+  { id:19, name:'苏木深红', hex:'#8a1818', nativeYi:'ꌺꁱꀄ', ethnic:'yi' },
+  { id:20, name:'朱砂红', hex:'#c04828', nativeYi:'ꆿꀄ', ethnic:'yi' },
+  // 彝族黑色系
+  { id:21, name:'蓝靛黑', hex:'#181818', nativeYi:'ꌠꌭꁰ', ethnic:'yi' },
+  { id:22, name:'五倍子黑', hex:'#2a1a0a', nativeYi:'ꋒꀕꁰ', ethnic:'yi' },
+  { id:23, name:'核桃皮黑', hex:'#1e1208', nativeYi:'ꌺꁷꁰ', ethnic:'yi' },
+  { id:24, name:'锅烟黑', hex:'#141414', nativeYi:'ꑊꀕꁰ', ethnic:'yi' },
+  // 彝族黄色系
+  { id:25, name:'石黄', hex:'#c88018', nativeYi:'ꀡꐖ', ethnic:'yi' },
+  { id:26, name:'栀子黄', hex:'#d4a020', nativeYi:'ꑸꆌꐖ', ethnic:'yi' },
+  { id:27, name:'姜黄金', hex:'#b87818', nativeYi:'ꋊꐖ', ethnic:'yi' },
+  // 彝族蓝色与辅色
+  { id:28, name:'靛青蓝', hex:'#1a3a6a', nativeYi:'ꌠꌭꀅ', ethnic:'yi' },
+  { id:29, name:'板栗棕', hex:'#5a3a1a', nativeYi:'ꌺꇬꃔ', ethnic:'yi' },
+  { id:30, name:'紫草紫', hex:'#6a3050', nativeYi:'ꀉꇭꁪ', ethnic:'yi' },
+];
+
+const dyes = [
+  // 共享染料
+  { id:1,  name:'茜草', type:'plant', colorHex:'#b03020', nativeTib:'མཚལ', nativeYi:'ꌺꑊ', latin:'Rubia cordifolia', ethnic:'shared', desc:'最古老的红色染料之一，藏彝两族通用', craft:'根部煎煮提取茜素，加明矾媒染得砖红至朱红' },
+  { id:2,  name:'姜黄', type:'plant', colorHex:'#d4a830', nativeTib:'གར་ཚ་', nativeYi:'ꋊ', latin:'Curcuma longa', ethnic:'shared', desc:'根茎含姜黄素，直染得明亮正黄', craft:'根茎直接煮染。彝族与茜草套染可得橙红' },
+  { id:3,  name:'蓝靛', type:'plant', colorHex:'#1b3e6e', nativeTib:'སྔོ་མ', nativeYi:'ꌠꌭ', latin:'Indigofera tinctoria', ethnic:'shared', desc:'最重要的蓝色染料，叶发酵加石灰沉淀', craft:'叶发酵加石灰沉淀。多次浸染得极深靛黑' },
+  { id:4,  name:'核桃皮', type:'plant', colorHex:'#3a2510', nativeTib:'སྟར་བུ', nativeYi:'ꌺꁷ', latin:'Juglans regia', ethnic:'shared', desc:'传统黑色染料，藏彝两族通用', craft:'煎汁铁媒染得深棕至黑色，结实耐用不褪色' },
+  { id:5,  name:'紫草', type:'plant', colorHex:'#6a3050', nativeYi:'ꀉꇭ', latin:'Lithospermum', ethnic:'shared', desc:'根提取紫色素，媒染得蓝紫至红紫', craft:'根提取紫色素媒染，用于彝族女裙镶边及刺绣' },
+  { id:6,  name:'朱砂', type:'mineral', colorHex:'#c04828', nativeYi:'ꆿ', latin:'Cinnabar HgS', ethnic:'shared', desc:'硫化汞矿石，最古老的红色矿物颜料', craft:'矿石研磨成粉。藏族用于唐卡，彝族用于漆器' },
+  // 藏族特有
+  { id:7,  name:'紫胶虫', type:'animal', colorHex:'#8b2020', nativeTib:'རྒྱ་སྐེགས', latin:'Lac dye', ethnic:'tibetan', desc:'紫胶虫分泌物，藏毯传统染法', craft:'分泌物提取，染毛纱深红' },
+  { id:8,  name:'藏红花', type:'plant', colorHex:'#c06030', nativeTib:'གུར་གུམ', latin:'Crocus sativus', ethnic:'tibetan', desc:'柱头浸泡提取，兼作高级橙红染料和香料', craft:'柱头浸泡提取，多用于丝绸和礼仪用布' },
+  { id:9,  name:'红土', type:'mineral', colorHex:'#7a3520', nativeTib:'ས་ཁྲག', latin:'Red ochre', ethnic:'tibetan', desc:'字义"土血"，史前岩画沿用至今', craft:'天然红土研磨，直接染粗布底色' },
+  { id:10, name:'蓝矿石"挺"', type:'mineral', colorHex:'#2a506a', latin:'蓝色矿石（含铜矿物）', ethnic:'tibetan', desc:'江孜地区称"挺"的蓝色矿石', craft:'研磨入缸，加"鲁究"助剂升温，用于藏毯蓝色纬纱' },
+  { id:11, name:'飞燕草', type:'plant', colorHex:'#37618a', nativeTib:'མེ་ཏོག་སྔོ', latin:'Delphinium', ethnic:'tibetan', desc:'花瓣提取蓝色素，色调偏紫蓝', craft:'花瓣提取蓝色素直接浸染，用于邦典细纱' },
+  { id:12, name:'大黄', type:'plant', colorHex:'#c08820', nativeTib:'ཆུ་རྩི', latin:'Rheum officinale', ethnic:'tibetan', desc:'根煎深黄，叶煎浅黄，叶罩染蓝纱得绿', craft:'根煎汁深黄；叶罩染蓝靛纱线可得绿色' },
+  { id:13, name:'小檗', type:'plant', colorHex:'#9a7010', nativeTib:'ལྕང་མ', latin:'Berberis', ethnic:'tibetan', desc:'树皮含小檗碱，得棕黄至金黄', craft:'树皮煎汁加明矾媒染，常与大黄组合使用' },
+  { id:14, name:'Showang', type:'plant', colorHex:'#3a7048', nativeTib:'ཤོ་ཝང', latin:'Showang（高原植物）', ethnic:'tibetan', desc:'藏地独有的绿色素草本', craft:'直接提取绿色素；也可大黄叶罩染蓝靛得草绿' },
+  { id:15, name:'高原地衣', type:'plant', colorHex:'#2e5835', nativeTib:'བང་རྩེན', latin:'Lichen（bangtsen）', ethnic:'tibetan', desc:'帕南-噶普村独有染料', craft:'磨粉浸煮加明矾媒染得深苔绿' },
+  { id:16, name:'Nyachol', type:'plant', colorHex:'#4a7850', nativeTib:'ཉ་ཆོལ', latin:'Nyachol（高原绿草）', ethnic:'tibetan', desc:'特有绿草，色调偏冷翠', craft:'直接提取绿色素浸染，是邦典彩条配色来源之一' },
+  { id:17, name:'荞麦壳', type:'plant', colorHex:'#4a3828', nativeTib:'བྱི་རུ', latin:'Fagopyrum', ethnic:'tibetan', desc:'煎汁染棕褐，可调多种层次', craft:'与茜草、核桃皮配合调暗褐至深赭' },
+  { id:18, name:'宰染料', type:'plant', colorHex:'#6a4a30', latin:'宰（zai）', ethnic:'tibetan', desc:'江孜"宰"植物，植物来源尚存争议', craft:'染出紫红色，用于加翠氆氇的枣红紫红彩条' },
+  { id:19, name:'天然羊毛', type:'animal', colorHex:'#d8d0c0', nativeTib:'བལ', latin:'Ovis aries（西藏绵羊）', ethnic:'tibetan', desc:'西藏绵羊原毛本色，不染即纯白', craft:'不染色直接使用，哈达与氆氇基底色' },
+  // 彝族特有
+  { id:20, name:'苏木', type:'plant', colorHex:'#8a1818', nativeYi:'ꌺꁱ', latin:'Caesalpinia sappan', ethnic:'yi', desc:'心材煎汁媒染得深红至紫红', craft:'心材煎汁媒染，也用于彝族漆器三色之红' },
+  { id:21, name:'五倍子', type:'plant', colorHex:'#2a1a0a', nativeYi:'ꋒꀕ', latin:'Galla chinensis', ethnic:'yi', desc:'含大量单宁，铁媒染后染出乌黑', craft:'铁媒染得乌黑，是彝族传统黑色主力' },
+  { id:22, name:'锅烟', type:'mixed', colorHex:'#141414', nativeYi:'ꑊꀕ', latin:'Lamp black（烟炱）', ethnic:'yi', desc:'锅底烟炱与漆汁调和，漆器黑底', craft:'烟炱与漆汁调和，"黑得浓重"，用于漆器' },
+  { id:23, name:'雄黄', type:'mineral', colorHex:'#c88018', nativeYi:'ꀡ', latin:'Orpiment（As2S3）', ethnic:'yi', desc:'雄黄矿物研磨入漆，漆器三色之黄', craft:'研磨入漆，"黄得艳丽"，象征光明与未来' },
+  { id:24, name:'栀子', type:'plant', colorHex:'#d4a020', nativeYi:'ꑸꆌ', latin:'Gardenia jasminoides', ethnic:'yi', desc:'果实含藏花素，直接煮染得明黄', craft:'直接煮染得明黄，色泽稳定，用于百褶裙和刺绣' },
+  { id:25, name:'板栗壳', type:'plant', colorHex:'#5a3a1a', nativeYi:'ꌺꇬ', latin:'Castanea', ethnic:'yi', desc:'富含单宁，煮汁铁媒染得深棕', craft:'用于擦尔瓦棕色系底染，也可拼色出灰褐' },
+];
+
+const links = [
+  // 藏族红色系
+  {source:'c1', target:'d1'}, {source:'c2', target:'d7'},
+  {source:'c3', target:'d8'}, {source:'c4', target:'d9'},
+  // 藏族蓝色系
+  {source:'c5', target:'d3'}, {source:'c6', target:'d10'},
+  {source:'c7', target:'d11'},
+  // 藏族黄色系
+  {source:'c8', target:'d12'}, {source:'c9', target:'d2'},
+  {source:'c10', target:'d13'},
+  // 藏族绿色系
+  {source:'c11', target:'d14'}, {source:'c12', target:'d15'},
+  {source:'c13', target:'d16'},
+  // 藏族棕黑白
+  {source:'c14', target:'d4'}, {source:'c15', target:'d17'},
+  {source:'c16', target:'d19'}, {source:'c17', target:'d18'},
+  // 彝族红色系
+  {source:'c18', target:'d1'}, {source:'c19', target:'d20'},
+  {source:'c20', target:'d6'},
+  // 彝族黑色系
+  {source:'c21', target:'d3'}, {source:'c22', target:'d21'},
+  {source:'c23', target:'d4'}, {source:'c24', target:'d22'},
+  // 彝族黄色系
+  {source:'c25', target:'d23'}, {source:'c26', target:'d24'},
+  {source:'c27', target:'d2'},
+  // 彝族蓝色与辅色
+  {source:'c28', target:'d3'}, {source:'c29', target:'d25'},
+  {source:'c30', target:'d5'},
+];
+
+// ==================== 工具函数 ====================
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return {r,g,b};
+}
+function luminance(hex) {
+  const {r,g,b} = hexToRgb(hex);
+  return (0.299*r + 0.587*g + 0.114*b) / 255;
+}
+function textColorFor(hex) {
+  return luminance(hex) > 0.45 ? '#1a1a1a' : '#ffffff';
+}
+
+// ==================== D3 力导向图 ====================
+const W = window.innerWidth, H = window.innerHeight;
+const svg = d3.select('#graph').attr('viewBox', [0,0,W,H]);
+
+const g = svg.append('g');
+const zoom = d3.zoom().scaleExtent([0.3, 4]).on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom);
+
+// 构建节点数据
+const colorNodes = colors.map(c => ({
+  id: 'c'+c.id, type:'color', data:c,
+  group: c.ethnic === 'tibetan' ? 0 : c.ethnic === 'yi' ? 1 : 2
+}));
+const dyeNodes = dyes.map(d => ({
+  id: 'd'+d.id, type:'dye', data:d,
+  group: d.ethnic === 'tibetan' ? 0 : d.ethnic === 'yi' ? 1 : 2
+}));
+const nodes = [...colorNodes, ...dyeNodes];
+
+const linkData = links.map(l => ({
+  source: l.source, target: l.target,
+  color: DYE_TYPE_COLORS[dyes.find(d=>'d'+d.id===l.target)?.type || 'plant']
+}));
+
+// 力模拟
+const simulation = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(linkData).id(d=>d.id).distance(140).strength(0.4))
+  .force('charge', d3.forceManyBody().strength(-350))
+  .force('center', d3.forceCenter(W/2, H/2))
+  .force('collision', d3.forceCollide().radius(d => d.type==='color' ? 45 : 55))
+  .force('x', d3.forceX(d => d.group===0 ? W*0.35 : d.group===1 ? W*0.65 : W*0.5).strength(0.04))
+  .force('y', d3.forceY(H/2).strength(0.03));
+
+// 绘制连线
+const link = g.selectAll('.link').data(linkData).join('line')
+  .attr('class','link')
+  .attr('stroke', d => d.color);
+
+// 绘制颜色节点组
+const colorGroup = g.selectAll('.color-node').data(colorNodes).join('g')
+  .attr('class','color-node');
+
+// 颜色节点光晕
+colorGroup.append('circle')
+  .attr('r', 34).attr('fill', d => d.data.hex).attr('opacity', 0.15);
+
+// 颜色节点圆
+colorGroup.append('circle')
+  .attr('r', 28).attr('fill', d => d.data.hex)
+  .attr('stroke', d => luminance(d.data.hex) > 0.45 ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.15)')
+  .attr('stroke-width', 1.5);
+
+// 颜色节点中文名
+colorGroup.append('text')
+  .attr('class','label-cn')
+  .attr('dy', d => d.data.nativeTib || d.data.nativeYi ? -4 : 4)
+  .attr('fill', d => textColorFor(d.data.hex))
+  .text(d => d.data.name);
+
+// 颜色节点民族文名
+colorGroup.filter(d => d.data.nativeTib || d.data.nativeYi).append('text')
+  .attr('class', d => d.data.nativeTib ? 'label-native label-native-tib' : 'label-native label-native-yi')
+  .attr('dy', 10)
+  .attr('fill', d => textColorFor(d.data.hex))
+  .text(d => d.data.nativeTib || d.data.nativeYi);
+
+// 绘制染料节点组
+const dyeGroup = g.selectAll('.dye-node').data(dyeNodes).join('g')
+  .attr('class','dye-node');
+
+// 染料矩形背景
+dyeGroup.append('rect')
+  .attr('class','dye-rect')
+  .attr('x', -56).attr('y', -16)
+  .attr('width', 112).attr('height', 32)
+  .attr('fill', 'rgba(18,20,28,0.9)')
+  .attr('stroke', d => DYE_TYPE_COLORS[d.data.type])
+  .attr('stroke-width', 1.8);
+
+// 染料类型小圆点
+dyeGroup.append('circle')
+  .attr('cx', -44).attr('cy', 0).attr('r', 4)
+  .attr('fill', d => DYE_TYPE_COLORS[d.data.type]);
+
+// 染料名称
+dyeGroup.append('text')
+  .attr('class','dye-label')
+  .attr('x', 4)
+  .text(d => d.data.name);
+
+// ==================== Toast ====================
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(html) {
+  toastEl.innerHTML = html;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+// ==================== Tooltip ====================
+const tooltip = document.getElementById('tooltip');
+let activeNode = null;
+
+function showTooltip(event, node) {
+  activeNode = node.id;
+  const d = node.data;
+  let html = '';
+
+  if (node.type === 'color') {
+    const ethnicLabel = d.ethnic === 'tibetan' ? '藏族' : d.ethnic === 'yi' ? '彝族' : '';
+    html += `<div class="tt-title"><span class="tt-hex-swatch" style="background:${d.hex}"></span>${d.name}</div>`;
+    if (d.nativeTib) html += `<div class="tt-native tt-native-tib">${d.nativeTib}</div>`;
+    if (d.nativeYi) html += `<div class="tt-native tt-native-yi">${d.nativeYi}</div>`;
+    html += `<div class="tt-row"><span class="tt-key">Hex</span><span class="tt-val">${d.hex}</span></div>`;
+    html += `<div class="tt-row"><span class="tt-key">民族</span><span class="tt-val">${ethnicLabel}</span></div>`;
+    // 关联的染料
+    const relatedDyes = linkData
+      .filter(l => l.source === node.id || l.target === node.id)
+      .map(l => l.source === node.id ? l.target : l.source)
+      .map(id => dyes.find(dy => 'd'+dy.id === id))
+      .filter(Boolean);
+    if (relatedDyes.length) {
+      html += `<div class="tt-desc">原料：${relatedDyes.map(dy =>
+        `<span class="tt-type-badge" style="background:${DYE_TYPE_COLORS[dy.type]}22;color:${DYE_TYPE_COLORS[dy.type]}">${dy.name}</span>`
+      ).join(' ')}</div>`;
+    }
+  } else {
+    html += `<div class="tt-title">${d.name}</div>`;
+    const nativeStr = [d.nativeTib ? `<span class="tt-native-tib">${d.nativeTib}</span>` : '',
+                       d.nativeYi ? `<span class="tt-native-yi">${d.nativeYi}</span>` : ''].filter(Boolean).join(' / ');
+    if (nativeStr) html += `<div class="tt-native">${nativeStr}</div>`;
+    if (d.latin) html += `<div class="tt-native" style="font-style:italic">${d.latin}</div>`;
+    html += `<div class="tt-row"><span class="tt-key">类型</span><span class="tt-val"><span class="tt-type-badge" style="background:${DYE_TYPE_COLORS[d.type]}22;color:${DYE_TYPE_COLORS[d.type]}">${DYE_TYPE_LABELS[d.type]}</span></span></div>`;
+    const ethnicLabel = d.ethnic === 'shared' ? '藏彝共享' : d.ethnic === 'tibetan' ? '藏族特有' : '彝族特有';
+    html += `<div class="tt-row"><span class="tt-key">归属</span><span class="tt-val">${ethnicLabel}</span></div>`;
+    if (d.desc) html += `<div class="tt-desc">${d.desc}</div>`;
+    if (d.craft) html += `<div class="tt-desc" style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)">工艺：${d.craft}</div>`;
+  }
+
+  tooltip.innerHTML = html;
+  tooltip.classList.add('show');
+  positionTooltip(event);
+}
+
+function positionTooltip(event) {
+  const pad = 16;
+  let x = event.clientX + pad;
+  let y = event.clientY + pad;
+  const rect = tooltip.getBoundingClientRect();
+  if (x + rect.width > window.innerWidth - pad) x = event.clientX - rect.width - pad;
+  if (y + rect.height > window.innerHeight - pad) y = event.clientY - rect.height - pad;
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function hideTooltip() {
+  tooltip.classList.remove('show');
+  activeNode = null;
+  // 恢复所有节点
+  colorGroup.classed('dimmed', false);
+  dyeGroup.classed('dimmed', false);
+  link.classed('highlighted', false).classed('dimmed', false);
+}
+
+// 颜色节点事件
+colorGroup.on('mouseenter', function(event, d) {
+  showTooltip(event, d);
+  const connected = new Set(linkData
+    .filter(l => l.source === d.id || l.target === d.id)
+    .flatMap(l => [l.source, l.target])
+  );
+  connected.add(d.id);
+  colorGroup.classed('dimmed', n => !connected.has(n.id));
+  dyeGroup.classed('dimmed', n => !connected.has(n.id));
+  link.classed('highlighted', l => l.source === d.id || l.target === d.id)
+      .classed('dimmed', l => l.source !== d.id && l.target !== d.id);
+}).on('mousemove', positionTooltip)
+  .on('mouseleave', hideTooltip)
+  .on('click', function(event, d) {
+    const hex = d.data.hex;
+    navigator.clipboard.writeText(hex).then(() => {
+      showToast(`<span class="toast-swatch" style="background:${hex}"></span>已复制 <b>${d.data.name}</b> ${hex}`);
+    }).catch(() => {
+      // fallback
+      const ta = document.createElement('textarea');
+      ta.value = hex; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(`<span class="toast-swatch" style="background:${hex}"></span>已复制 <b>${d.data.name}</b> ${hex}`);
+    });
+  })
+  .call(d3.drag()
+    .on('start', (e,d) => { if(!e.active) simulation.alphaTarget(.3).restart(); d.fx=d.x; d.fy=d.y; })
+    .on('drag', (e,d) => { d.fx=e.x; d.fy=e.y; })
+    .on('end', (e,d) => { if(!e.active) simulation.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+// 染料节点事件
+dyeGroup.on('mouseenter', function(event, d) {
+  showTooltip(event, d);
+  const connected = new Set(linkData
+    .filter(l => l.source === d.id || l.target === d.id)
+    .flatMap(l => [l.source, l.target])
+  );
+  connected.add(d.id);
+  colorGroup.classed('dimmed', n => !connected.has(n.id));
+  dyeGroup.classed('dimmed', n => !connected.has(n.id));
+  link.classed('highlighted', l => l.source === d.id || l.target === d.id)
+      .classed('dimmed', l => l.source !== d.id && l.target !== d.id);
+}).on('mousemove', positionTooltip)
+  .on('mouseleave', hideTooltip)
+  .call(d3.drag()
+    .on('start', (e,d) => { if(!e.active) simulation.alphaTarget(.3).restart(); d.fx=d.x; d.fy=d.y; })
+    .on('drag', (e,d) => { d.fx=e.x; d.fy=e.y; })
+    .on('end', (e,d) => { if(!e.active) simulation.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+// Tick 更新
+simulation.on('tick', () => {
+  link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+      .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+  colorGroup.attr('transform', d => `translate(${d.x},${d.y})`);
+  dyeGroup.attr('transform', d => `translate(${d.x},${d.y})`);
+});
+
+// ==================== 筛选按钮 ====================
+let currentFilter = 'all';
+document.querySelectorAll('.ctrl-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelector('.ctrl-btn.active')?.classList.remove('active');
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    applyFilter();
+  });
+});
+
+function applyFilter() {
+  const showIds = new Set();
+  nodes.forEach(n => {
+    const e = n.data.ethnic || n.data.ethnic;
+    let show = true;
+    if (currentFilter === 'tibetan') show = e === 'tibetan';
+    else if (currentFilter === 'yi') show = e === 'yi';
+    else if (currentFilter === 'shared') show = e === 'shared';
+    if (show) showIds.add(n.id);
+  });
+  colorGroup.transition().duration(300).style('opacity', d => showIds.has(d.id) ? 1 : 0.06);
+  dyeGroup.transition().duration(300).style('opacity', d => showIds.has(d.id) ? 1 : 0.06);
+  link.transition().duration(300).style('opacity', l => showIds.has(l.source.id||l.source) && showIds.has(l.target.id||l.target) ? 1 : 0.03);
+
+  // 彝族三色体系：仅选中"彝族"时显示
+  document.getElementById('yiTrigram').classList.toggle('visible', currentFilter === 'yi');
+}
+</script>
+</body>
+</html>
