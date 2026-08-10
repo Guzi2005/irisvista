@@ -87,7 +87,7 @@ const Footer = () => (
         <h4 className="text-white text-xs font-bold tracking-widest uppercase mb-6">联系我们</h4>
         <p className="text-sm font-light leading-relaxed">
           荧光小鼠工作室<br />
-          <a href="https://florenscentmice.fun" className="hover:text-iris-gold transition-colors" target="_blank" rel="noopener noreferrer">florenscentmice.fun</a><br />
+          <a href="https://fluorescentmice.fun" className="hover:text-iris-gold transition-colors" target="_blank" rel="noopener noreferrer">fluorescentmice.fun</a><br />
           2024301121018@whu.edu.cn
         </p>
       </div>
