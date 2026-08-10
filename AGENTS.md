@@ -6,7 +6,7 @@
 IrisVista (云上虹) is a **client-only** React 19 + TypeScript app built with **Vite 6**, styled with Tailwind CSS 4. Its backend is **Supabase** (accessed directly from the browser). There is no custom server — `vercel.json` just rewrites all routes to `index.html` (SPA). Standard commands live in `package.json` `scripts`; run guide is in `README.md`.
 
 ### Package manager (non-obvious)
-- Use **npm** with **`--legacy-peer-deps`**. `react-simple-maps@3` declares a peer of React 16/17/18 but the project uses React 19, so a plain `npm install` fails with `ERESOLVE`. The startup update script already runs `npm install --legacy-peer-deps`.
+- Repo root **`.npmrc`** sets `legacy-peer-deps=true` so both local and **Vercel** `npm install` succeed without an install-command override. (Historically `react-simple-maps@3` peer-conflicted with React 19 and broke Vercel builds with `ERESOLVE`; that unused package was removed, but keep `.npmrc` as a safety net.)
 
 ### Run / build / lint
 - Dev server: `npm run dev` → Vite on `http://localhost:3000` (bound to `0.0.0.0`).
