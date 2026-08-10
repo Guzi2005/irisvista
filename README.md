@@ -80,11 +80,21 @@ src/
 └── types.ts        # TypeScript 类型定义
 ```
 
+## 版本
+
+当前对外 LTS：**1.0.0-LTS**（见 `VERSION`、`CHANGELOG.md`）。
+
+## 在线访问
+
+- 规范入口（正确拼写）：https://irisvista.fluorescentmice.fun/ （DNS 绑定完成后启用）
+- 参赛/兼容入口（旧拼写，须保持可访问）：https://irisvista.florescentmice.fun/
+- 域名迁移说明：[`docs/DOMAIN_MIGRATION.md`](./docs/DOMAIN_MIGRATION.md)
+
 ## 作者
 
 **苏致月** / 武汉大学 · 荧光小鼠工作室  
 Email: 2024301121018@whu.edu.cn  
-Website: [florenscentmice.fun](https://florenscentmice.fun)
+Website: [fluorescentmice.fun](https://fluorescentmice.fun)
 
 ## License
 

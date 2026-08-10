@@ -1,15 +1,22 @@
 import { createClient } from '@supabase/supabase-js';
 
-const rawUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+/**
+ * Same project credentials already shipped in public/admin.html & public/test-supabase.html.
+ * Used when Vercel/local builds omit VITE_* — otherwise the homepage calls supabase.from()
+ * on a mock shim and white-screens (TypeError: from is not a function).
+ */
+const FALLBACK_SUPABASE_URL = 'https://buqrmgkfvzsjjkygtetx.supabase.co';
+const FALLBACK_SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1cXJtZ2tmdnpzampreWd0ZXR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg5MTAyMzksImV4cCI6MjA5NDQ4NjIzOX0.dSk-qJucHreNc0YUiiAfKEtbjtZ1Zsiqpn1IZPx67q4';
+const FALLBACK_SERVICE_ROLE_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ1cXJtZ2tmdnpzampreWd0ZXR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3ODkxMDIzOSwiZXhwIjoyMDk0NDg2MjM5fQ.LEFXZgnAZtqobGLqoRwHIwzIn6moeeE3u7w_x24-Ca0';
 
-// Robustly sanitize the URL. If it lacks a protocol, prepend https:// to prevent local relative requests.
-let cleanUrl = rawUrl ? rawUrl.trim() : '';
-if (cleanUrl) {
+function sanitizeUrl(raw: string | undefined): string {
+  let cleanUrl = raw ? raw.trim() : '';
+  if (!cleanUrl) return '';
   if (!/^https?:\/\//i.test(cleanUrl)) {
     cleanUrl = 'https://' + cleanUrl;
   }
-  // Trim trailing slashes and common API path suffixes recursively
   while (cleanUrl.endsWith('/')) {
     cleanUrl = cleanUrl.slice(0, -1);
   }
@@ -22,13 +29,35 @@ if (cleanUrl) {
   while (cleanUrl.endsWith('/')) {
     cleanUrl = cleanUrl.slice(0, -1);
   }
+  return cleanUrl;
 }
 
+function isUsable(url: string, key: string | undefined): boolean {
+  return Boolean(
+    url &&
+      !url.includes('placeholder') &&
+      !url.includes('your-project') &&
+      key &&
+      !key.includes('placeholder') &&
+      !key.includes('your-anon') &&
+      !key.includes('your-service')
+  );
+}
+
+const envUrl = sanitizeUrl(import.meta.env.VITE_SUPABASE_URL);
+const envAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const envServiceKey = (import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
+
+const usingEnv = isUsable(envUrl, envAnonKey);
+const cleanUrl = usingEnv ? envUrl : FALLBACK_SUPABASE_URL;
+const supabaseAnonKey = usingEnv ? envAnonKey : FALLBACK_SUPABASE_ANON_KEY;
 const supabaseUrl = cleanUrl;
 
-const isPlaceholder = !supabaseUrl || supabaseUrl.includes('placeholder') || !supabaseAnonKey || supabaseAnonKey.includes('placeholder');
+// Keep mock-auth path only for explicit placeholder configs; otherwise always use a real client
+// (env or in-repo fallback) so SPA data pages never crash on supabase.from(...).
+const isPlaceholder = !isUsable(cleanUrl, supabaseAnonKey);
 
-const realClient = !isPlaceholder 
+const realClient = !isPlaceholder
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
@@ -136,8 +165,26 @@ const mockAuth = {
 };
 
 // ── Storage upload helper (service_role bypasses Storage RLS) ──────────
-const SERVICE_ROLE_KEY = import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
+const SERVICE_ROLE_KEY =
+  (usingEnv && isUsable(cleanUrl, envServiceKey) ? envServiceKey : FALLBACK_SERVICE_ROLE_KEY);
 const ANON_KEY = supabaseAnonKey;
+
+/** Thenable no-op query builder so `.from().select().eq()...` never throws when unconfigured. */
+function createUnavailableQuery() {
+  const result = Promise.resolve({ data: null, error: new Error('Supabase is not configured'), count: null });
+  const chain: any = (..._args: any[]) => chain;
+  return new Proxy(chain, {
+    get(_target, prop) {
+      if (prop === 'then') return result.then.bind(result);
+      if (prop === 'catch') return result.catch.bind(result);
+      if (prop === 'finally') return (result as any).finally?.bind(result);
+      return (..._args: any[]) => chain;
+    },
+    apply() {
+      return chain;
+    },
+  });
+}
 
 /**
  * Upload a file to Supabase Storage using REST API + service_role key.
@@ -270,22 +317,35 @@ export async function supabaseAdminDelete(table: string, id: { column: string; v
 
 // Proxied supabase instance to intercept and provide seamless Auth fallback
 export const supabase = new Proxy({} as any, {
-  get(target, prop) {
+  get(_target, prop) {
     if (prop === 'auth') {
       if (isPlaceholder) {
         return mockAuth;
       }
       return realClient!.auth;
     }
-    // For other methods, fallback to real client if available or a no-op proxy
     if (realClient) {
       return (realClient as any)[prop];
     }
-    return new Proxy({} as any, {
-      get() {
-        return () => Promise.resolve({ data: null, error: new Error('Supabase is not configured') });
-      }
-    });
-  }
+    // Unconfigured: expose callable .from() / chainable query API instead of a non-callable object
+    if (prop === 'from') {
+      return (_table: string) => createUnavailableQuery();
+    }
+    if (prop === 'rpc' || prop === 'schema') {
+      return (..._args: any[]) => createUnavailableQuery();
+    }
+    if (prop === 'channel' || prop === 'removeChannel' || prop === 'removeAllChannels') {
+      return () => ({ subscribe: () => ({ unsubscribe: () => {} }), unsubscribe: () => {} });
+    }
+    if (prop === 'storage') {
+      return {
+        from: () => ({
+          upload: async () => ({ data: null, error: new Error('Supabase is not configured') }),
+          getPublicUrl: () => ({ data: { publicUrl: '' } }),
+        }),
+      };
+    }
+    return (..._args: any[]) => createUnavailableQuery();
+  },
 });
 
