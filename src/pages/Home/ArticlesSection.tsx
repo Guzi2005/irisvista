@@ -35,18 +35,29 @@ export const ArticlesSection = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase
-      .from('friend_links')
-      .select('*')
-      .order('added_at', { ascending: false })
-      .limit(50)
-      .then(({ data, error }) => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('friend_links')
+          .select('*')
+          .order('added_at', { ascending: false })
+          .limit(50);
+        if (cancelled) return;
         if (error) {
           console.error('Failed to fetch articles:', error);
         }
         setArticles((data || []) as Article[]);
-        setLoading(false);
-      });
+      } catch (err) {
+        console.error('Failed to fetch articles:', err);
+        if (!cancelled) setArticles([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (loading) {
