@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Palette, Sparkles, Save, Sliders, RefreshCw, Loader2, Columns, Rows, Pipette, Sun, Contrast, Droplets } from 'lucide-react';
-import { matchChineseColorName, rgbToHex, hexToRgb, type StripeEntry } from '@/src/utils/colorUtils';
+import { matchChineseColorName, rgbToHex, type StripeEntry } from '@/src/utils/colorUtils';
 import { supabaseAdminPatch } from '@/src/lib/supabase';
 
 // ========== Types ==========
@@ -324,7 +324,7 @@ export const IrisLoomPanel: React.FC<IrisLoomPanelProps> = ({
   useEffect(() => { extract(); }, [extract]);
 
   // ========== Eyedropper: pick color from image ==========
-  const handleImageClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleImageClick = useCallback((e: React.MouseEvent<HTMLCanvasElement> | React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = imgCanvasRef.current;
     if (!canvas || !eyedropperTarget) return;
     const rect = canvas.getBoundingClientRect();
@@ -456,8 +456,9 @@ export const IrisLoomPanel: React.FC<IrisLoomPanelProps> = ({
         <div className={`${useSideBySide ? 'flex-1' : 'w-full'} relative rounded-lg overflow-hidden border border-iris-secondary/30 bg-iris-secondary/10`}>
           <canvas
             ref={imgCanvasRef}
-            className={`w-full ${isPortrait ? 'max-h-[55vh] object-contain' : ''} ${eyedropperTarget ? 'cursor-crosshair' : 'cursor-default'}`}
+            className={`w-full touch-none ${isPortrait ? 'max-h-[55vh] object-contain' : ''} ${eyedropperTarget ? 'cursor-crosshair' : 'cursor-default'}`}
             onClick={handleImageClick}
+            onPointerUp={handleImageClick}
           />
           {isExtracting && (
             <div className="absolute inset-0 bg-black/60 flex items-center justify-center gap-2">
@@ -526,11 +527,11 @@ export const IrisLoomPanel: React.FC<IrisLoomPanelProps> = ({
             max="100"
             value={generalizeLevel}
             onChange={e => setGeneralizeLevel(Number(e.target.value))}
-            className="w-full h-1.5 rounded-full appearance-none cursor-pointer
+            className="w-full h-3 rounded-full appearance-none cursor-pointer
               bg-iris-secondary/20
               [&::-webkit-slider-thumb]:appearance-none
-              [&::-webkit-slider-thumb]:w-4
-              [&::-webkit-slider-thumb]:h-4
+              [&::-webkit-slider-thumb]:w-6
+              [&::-webkit-slider-thumb]:h-6
               [&::-webkit-slider-thumb]:rounded-full
               [&::-webkit-slider-thumb]:bg-iris-primary
               [&::-webkit-slider-thumb]:cursor-pointer"
@@ -695,22 +696,24 @@ export const IrisLoomPanel: React.FC<IrisLoomPanelProps> = ({
       <div className="flex gap-3 pt-1">
         <button
           onClick={onClose}
-          className="flex-1 py-2.5 rounded-lg border border-iris-secondary/30 text-iris-dark-brown/50 text-sm
+          className="flex-1 py-3.5 rounded-lg border border-iris-secondary/30 text-iris-dark-brown/50 text-sm
             hover:text-iris-dark-brown hover:border-iris-primary/50 transition-colors"
         >
           跳过
         </button>
         <button
-          onClick={handleSave}
-          disabled={isSaving || stripes.length === 0 || !imageId}
-          className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg
+          onClick={imageId ? handleSave : onDone}
+          disabled={isSaving || stripes.length === 0}
+          className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-lg
             bg-iris-primary hover:bg-iris-primary/90 text-white font-bold text-sm
             transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isSaving ? (
             <><Loader2 size={16} className="animate-spin" /> 保存中...</>
-          ) : (
+          ) : imageId ? (
             <><Save size={16} /> 保存色卡</>
+          ) : (
+            <>完成本地体验</>
           )}
         </button>
       </div>

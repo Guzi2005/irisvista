@@ -51,10 +51,30 @@
   body {
     @apply bg-iris-secondary/10 text-iris-dark-brown font-sans antialiased;
     scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
+    overflow-x: hidden;
   }
   
   h1, h2, h3, h4 {
     @apply font-serif tracking-tight;
+  }
+
+  img {
+    -webkit-user-drag: none;
+  }
+}
+
+/* 窄屏：长按不选中网页文字，保留输入框可选 */
+@media (max-width: 767px), (hover: none), (pointer: coarse) {
+  html, body, #root {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 

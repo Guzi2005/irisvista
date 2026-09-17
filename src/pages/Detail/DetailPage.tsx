@@ -714,7 +714,7 @@ export const DetailPage = () => {
   };
 
   return (
-    <div className="h-screen bg-white flex flex-col overflow-hidden">
+    <div className="min-h-[100dvh] md:h-screen bg-white flex flex-col overflow-x-hidden md:overflow-hidden">
       {/* Top bar */}
       <div className="shrink-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 md:px-8 h-11 flex items-center gap-4">
@@ -733,15 +733,15 @@ export const DetailPage = () => {
 
       {/* Main content */}
       <div className="flex-1 min-h-0 max-w-7xl mx-auto px-4 md:px-8 py-3 w-full">
-        <div className="flex flex-col lg:flex-row gap-3 h-full">
+        <div className="flex flex-col lg:flex-row gap-3 lg:h-full min-h-0">
 
-          {/* ── LEFT BLOCK: 主图 + 特写缩略图 + 色卡 横排 ── */}
-          <div className="lg:w-[62%] flex flex-col min-h-0 gap-2">
+          {/* ── LEFT BLOCK: 主图 + 特写缩略图 + 色卡 ── */}
+          <div className="lg:w-[62%] flex flex-col min-h-0 gap-2 lg:h-full">
 
-            {/* 主图 — 无圆角，可点击全屏；色卡拼接在右侧高度相等 */}
-            <div className="flex-1 min-h-0 flex overflow-hidden">
+            {/* 主图大、色卡桌面在右侧、手机在底部 */}
+            <div className="flex-1 min-h-[42vh] md:min-h-0 flex flex-col md:flex-row overflow-hidden">
               {/* Image */}
-              <div className="flex-1 flex items-center justify-center relative group min-w-0">
+              <div className="flex-1 flex items-center justify-center relative group min-w-0 min-h-[38vh] md:min-h-0">
                 {(() => {
                   // When activeImg is a child with crop data, center on crop X-axis midpoint
                   const activeChild = d.children.find(c => (c as any).image_url === activeImg);
@@ -754,7 +754,7 @@ export const DetailPage = () => {
                 <img
                   src={activeImg}
                   alt={d.title}
-                  className="h-full w-auto max-w-full object-contain cursor-zoom-in"
+                  className="max-h-[48vh] md:max-h-full md:h-full w-auto max-w-full object-contain cursor-zoom-in"
                   style={objectPos ? { objectPosition: objectPos } : undefined}
                   onClick={() => setFullscreen(true)}
                 />
@@ -807,25 +807,24 @@ export const DetailPage = () => {
                 if (displayStripes.length === 0) return null;
                 return (
                 <div
-                  className="shrink-0 flex w-14"
+                  className="shrink-0 flex h-14 md:h-auto md:w-14"
                   onMouseEnter={() => d.crop_x != null && setCropHighlight(true)}
                   onMouseLeave={() => setCropHighlight(false)}
                 >
                   {(() => {
                     const total = displayStripes.reduce((s, st) => s + st.ratio, 0) || 100;
                     return (
-                      <div className="flex-1 flex flex-col">
+                      <div className="flex-1 flex flex-row md:flex-col">
                         {displayStripes.map((s, i) => {
-                          const hex = '#' + [s.r, s.g, s.b].map(x => 
-                            Math.round(x).toString(16).padStart(2, '0')
-                          ).join('').toUpperCase();
-                          const h = (s.ratio / total) * 100;
+                          const share = (s.ratio / total) * 100;
                           return (
                             <div
                               key={i}
                               className={`relative group/sc cursor-pointer flex-shrink-0 transition-transform active:scale-95 ${copiedHex === fmt(s.r, s.g, s.b) ? 'z-30' : ''}`}
                               style={{
-                                height: `${h}%`,
+                                width: undefined,
+                                height: undefined,
+                                flexBasis: `${share}%`,
                                 backgroundColor: `rgb(${s.r},${s.g},${s.b})`,
                               }}
                               onClick={() => handleCopyColor(s.r, s.g, s.b, s.name)}

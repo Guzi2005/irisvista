@@ -3,6 +3,10 @@ import { X, Image as ImageIcon, MapPin, Tag, FileText, Plus, Trash2 } from 'luci
 import { supabaseAdminInsert, storageUpload } from '../lib/supabase';
 import { IrisLoomPanel } from './IrisLoomPanel';
 import { CropPanel } from './CropPanel';
+import { useAuth } from '../contexts/AuthContext';
+import { CHINA_REGIONS } from '../data/chinaRegions';
+import { saveGuestDraft } from '../lib/guestStore';
+import { useIsMobile } from '../lib/useIsMobile';
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -45,6 +49,10 @@ const AUTHENTICITY_OPTIONS = [
 ];
 
 export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
+  const { user } = useAuth();
+  const isMobile = useIsMobile();
+  const isGuest = !user;
+  const lastFileRef = useRef<File | null>(null);
   const [activeTab] = useState<'image'>('image');
   const [phase, setPhase] = useState<'upload' | 'form' | 'crop' | 'irisloom'>('upload');
   const [irisImageUrl, setIrisImageUrl] = useState<string>('');
@@ -71,8 +79,15 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
   // garment types multi-select
   const [garmentTypes, setGarmentTypes] = useState<GarmentType[]>([]);
   const [selectedGarments, setSelectedGarments] = useState<Set<number>>(new Set());
+  const [regions, setRegions] = useState<Region[]>(
+    CHINA_REGIONS.map((r) => ({
+      region_id: r.region_id,
+      region_name: r.region_name,
+      parent_region_id: r.parent_region_id,
+    }))
+  );
+  const [dbRegions, setDbRegions] = useState<Region[]>([]);
   // region cascade (3-level: province → city → district)
-  const [regions, setRegions] = useState<Region[]>([]);
   const [selectedProvince, setSelectedProvince] = useState<number | ''>('');
   const [selectedCity, setSelectedCity] = useState<number | ''>('');
   const [selectedDistrict, setSelectedDistrict] = useState<number | ''>('');
@@ -99,7 +114,6 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
         ]);
         if (gtRes.ok) {
           const raw = await gtRes.json();
-          // Sort: 其他服饰 always last
           raw.sort((a: GarmentType, b: GarmentType) => {
             if (a.garment_name === '其他服饰') return 1;
             if (b.garment_name === '其他服饰') return -1;
@@ -107,7 +121,10 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
           });
           setGarmentTypes(raw);
         }
-        if (regRes.ok) setRegions(await regRes.json());
+        if (regRes.ok) {
+          const dbList = await regRes.json();
+          setDbRegions(dbList);
+        }
       } catch (e) {
         console.warn('UploadModal: 获取参考数据失败，使用空列表', e);
       }
@@ -209,6 +226,7 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
   };
 
   const processFile = async (file: File) => {
+    lastFileRef.current = file;
     setImgFile(file);
     setImgPreview(null);
     setUploading(true);
@@ -220,15 +238,27 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
     reader.onload = (ev) => setImgPreview(ev.target?.result as string);
     reader.readAsDataURL(file);
 
-    // 2. 立即上传到 Supabase Storage（service_role 绕过 RLS）
+    // 2. 游客只留在本机；登录用户才上传到 Storage
     let uploadSuccess = false;
     try {
-      const ext     = file.name.split('.').pop() || 'jpg';
-      const path    = `photos/${Date.now()}.${ext}`;
-      const { publicUrl } = await storageUpload(file, 'images', path);
-      setUploadedUrl(publicUrl);
-      setResult('图片上传成功！请填写下方信息后提交');
-      uploadSuccess = true;
+      if (isGuest) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader2 = new FileReader();
+          reader2.onload = (ev) => resolve(String(ev.target?.result || ''));
+          reader2.onerror = () => reject(new Error('读取图片失败'));
+          reader2.readAsDataURL(file);
+        });
+        setUploadedUrl(dataUrl);
+        setResult('游客预览已就绪，提交后只会留在本机，刷新页面即消失');
+        uploadSuccess = true;
+      } else {
+        const ext     = file.name.split('.').pop() || 'jpg';
+        const path    = `photos/${Date.now()}.${ext}`;
+        const { publicUrl } = await storageUpload(file, 'images', path);
+        setUploadedUrl(publicUrl);
+        setResult('图片上传成功！请填写下方信息后提交');
+        uploadSuccess = true;
+      }
     } catch (e: any) {
       setResult('上传失败: ' + (e.message || '未知错误'));
     } finally {
@@ -274,8 +304,28 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
       if (!uploadedUrl) { setResult('请先选择并上传图片'); setSubmitting(false); return; }
       if (!imgTitle.trim()) { setResult('请填写图片标题'); setSubmitting(false); return; }
 
-      // 1. Insert into images table (file already uploaded to Storage)
-      const effectiveRegionId = selectedDistrict || selectedCity || selectedProvince;
+      const selectedId = selectedDistrict || selectedCity || selectedProvince;
+      const chinaName = CHINA_REGIONS.find((r) => r.region_id === selectedId)?.region_name;
+      const dbMatch = chinaName
+        ? dbRegions.find((r) => r.region_name === chinaName || r.region_name === chinaName.replace(/市$/, ''))
+        : undefined;
+      const effectiveRegionId = isGuest ? selectedId : (dbMatch?.region_id ?? '');
+
+      if (isGuest) {
+        saveGuestDraft({
+          title: imgTitle.trim(),
+          image: uploadedUrl,
+          description: imgDescription.trim() || undefined,
+        });
+        setResult('已保存为游客草稿（仅本机，不进公共档案）');
+        setIrisImageUrl(uploadedUrl);
+        setIrisImageId(undefined);
+        setPhase(isMobile ? 'irisloom' : 'crop');
+        setImgTitle(''); setImgFile(null); setImgPreview(null);
+        setImgDescription(''); setImgAuthenticity(['unverified']); setCustomTags([]);
+        return;
+      }
+
       const imagePayload: Record<string, any> = {
         title: imgTitle.trim(),
         image_url: uploadedUrl,
@@ -305,10 +355,10 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
       }
 
       setResult(`图片上传成功！${selectedGarments.size > 0 ? `（关联 ${selectedGarments.size} 个服饰类型）` : ''}`);
-      // 进入特写图取样阶段
+      // 进入特写图取样阶段；手机跳过裁切，走简化虹织
       setIrisImageUrl(uploadedUrl);
       setIrisImageId(imageId || undefined);
-      setPhase('crop');
+      setPhase(isMobile ? 'irisloom' : 'crop');
       // 只重置表单状态，不重置 uploadedUrl
       setImgTitle(''); setImgFile(null); setImgPreview(null);
       setImgDescription(''); setImgAuthenticity(['unverified']); setCustomTags([]);
@@ -320,20 +370,25 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
   // ==================== RENDER ====================
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center"
+      className={`fixed inset-0 z-[200] flex ${isMobile ? 'items-end' : 'items-center justify-center'}`}
       onClick={onClose}
       onDragOver={e => { e.preventDefault(); e.stopPropagation(); }}
       onDrop={e => { e.preventDefault(); e.stopPropagation(); }}
     >
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div
-        className={`relative bg-[#fcf9f4] border border-iris-secondary/30 rounded-xl w-full mx-4 shadow-2xl max-h-[95vh] min-h-[500px] overflow-y-auto ${phase === 'irisloom' ? 'max-w-6xl' : 'max-w-3xl'}`}
+        className={`relative bg-[#fcf9f4] border border-iris-secondary/30 w-full shadow-2xl overflow-y-auto ${
+          isMobile
+            ? 'rounded-t-2xl mx-0 max-h-[92dvh] min-h-0 pb-[env(safe-area-inset-bottom)]'
+            : `rounded-xl mx-4 max-h-[95vh] min-h-[500px] ${phase === 'irisloom' ? 'max-w-6xl' : 'max-w-3xl'}`
+        }`}
         onClick={e => e.stopPropagation()}
       >
+        {isMobile && <div className="mx-auto mt-3 h-1 w-10 rounded-full bg-black/15" />}
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-iris-secondary/20 shrink-0">
           <h2 className="text-iris-dark-brown font-serif font-bold text-lg">
-            {phase === 'irisloom' ? '色卡提取' : phase === 'crop' ? '特写图取样' : '数据上传'}
+            {phase === 'irisloom' ? '色卡提取' : phase === 'crop' ? '特写图取样' : isGuest ? '游客体验上传' : '数据上传'}
           </h2>
           <button
             onClick={() => { setPhase('upload'); setIrisImageUrl(''); setCropImages([]); onClose(); }}
@@ -342,6 +397,11 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
             <X size={20} />
           </button>
         </div>
+        {isGuest && (
+          <div className="px-5 py-2 bg-amber-50 border-b border-amber-200/70 text-[11px] text-amber-800">
+            当前是游客共用视角：可体验虹织与上传，内容只留在本机，刷新页面后消失，不会进入公共档案。
+          </div>
+        )}
 
         {/* CROP Phase */}
         {phase === 'crop' && irisImageUrl ? (
@@ -361,6 +421,11 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
           </div>
         ) : phase === 'irisloom' && irisImageUrl ? (
           <div className="p-5">
+            {isMobile && (
+              <div className="mb-4 rounded-lg border border-iris-secondary/20 bg-white px-3 py-2 text-[11px] text-iris-dark-brown/70">
+                手机走简化取色：单指点选取样即可。完整画布（裁切 / 多列织造）请用电脑打开虹织工坊。
+              </div>
+            )}
             <IrisLoomPanel
               imageUrl={cropImages.length > 0 ? cropImages[0] : irisImageUrl}
               imageId={irisImageId}
@@ -417,8 +482,8 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
                 ) : (
                   <>
                     <ImageIcon size={56} className="text-iris-dark-brown/15 mb-4" />
-                    <p className="text-iris-dark-brown/70 text-sm font-medium mb-1.5">拖拽图片到此处</p>
-                    <p className="text-iris-dark-brown/30 text-xs">或点击上传 / Ctrl+V 粘贴</p>
+                    <p className="text-iris-dark-brown/70 text-sm font-medium mb-1.5">{isMobile ? '点此从相册选图' : '拖拽图片到此处'}</p>
+                    <p className="text-iris-dark-brown/30 text-xs">{isMobile ? '微信里请选「从相册选择」' : '或点击上传 / Ctrl+V 粘贴'}</p>
                   </>
                 )}
               </div>
@@ -427,6 +492,15 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
 
             {imgFile && !uploading && (
               <p className="text-iris-dark-brown/40 text-xs mt-2.5 truncate max-w-[280px]">{imgFile.name}</p>
+            )}
+            {result && result.includes('失败') && lastFileRef.current && (
+              <button
+                type="button"
+                onClick={() => lastFileRef.current && processFile(lastFileRef.current)}
+                className="mt-4 px-4 py-2.5 text-sm font-bold text-white bg-iris-primary rounded-lg"
+              >
+                重新上传
+              </button>
             )}
           </div>
         ) : (
@@ -715,9 +789,9 @@ export const UploadModal = ({ isOpen, onClose }: UploadModalProps) => {
               {/* Result message */}
               {result && (
                 <div className={`text-sm px-4 py-2.5 rounded-lg ${
-                  result.includes('成功')
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
+                  result.includes('失败') || result.includes('请先') || result.includes('请填写')
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 }`}>
                   {result}
                 </div>

@@ -9,7 +9,7 @@ IrisVista (云上虹) is a **client-only** React 19 + TypeScript app built with 
 - Repo root **`.npmrc`** sets `legacy-peer-deps=true` so both local and **Vercel** `npm install` succeed without an install-command override. (Historically `react-simple-maps@3` peer-conflicted with React 19 and broke Vercel builds with `ERESOLVE`; that unused package was removed, but keep `.npmrc` as a safety net.)
 
 ### Run / build / lint
-- Dev server: `npm run dev` → Vite on `http://localhost:3000` (bound to `0.0.0.0`).
+- Dev server: `npm run dev` → Vite on `http://localhost:2999` (bound to `0.0.0.0`, `strictPort` so it will not silently fall back to another port).
 - Build: `npm run build` (Vite/esbuild). Succeeds today.
 - Lint: `npm run lint` is `tsc --noEmit`. It currently reports **pre-existing TypeScript errors** and exits non-zero. This is the repo's known state and does **not** gate dev or build (Vite bundles with esbuild, which ignores type errors). Don't assume you broke something if `npm run lint` fails on untouched code.
 - Vite env vars are `import.meta.env.VITE_*`; changing `.env` requires a dev-server restart to take effect.

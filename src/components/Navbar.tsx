@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, User, LogOut, ArrowRight, Settings, ChevronDown, ExternalLink, Palette, Bell, CheckCircle, LayoutDashboard } from 'lucide-react';
+import { Search, User, LogOut, ArrowRight, Settings, ChevronDown, ExternalLink, Palette, Bell, CheckCircle, LayoutDashboard, Menu, X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { AuthModal } from './AuthModal';
 import { ProfilePanel } from './UserProfilePanel';
@@ -16,6 +16,7 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [processedIds, setProcessedIds] = useState<Set<number>>(new Set());
@@ -165,7 +166,7 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 z-[100] bg-iris-dark-brown/95 backdrop-blur-lg border-b border-white/5 h-16 px-6 md:px-12 flex items-center justify-between">
+      <nav className="fixed top-0 left-0 right-0 z-[100] bg-iris-dark-brown/95 backdrop-blur-lg border-b border-white/5 h-16 px-4 md:px-12 flex items-center justify-between">
         {/* Brand Identity Area */}
         <div
           onClick={() => { navigate('/'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
@@ -178,8 +179,8 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
             <div className="absolute inset-0 bg-iris-primary/20 blur-md rounded-full scale-150" />
           </div>
           
-          <div className="flex flex-col border-l border-white/10 pl-5">
-            <h1 className="text-xl font-bold tracking-tighter text-white font-mono leading-none h-[13px]">
+          <div className="flex flex-col border-l border-white/10 pl-3 md:pl-5">
+            <h1 className="text-lg md:text-xl font-bold tracking-tighter text-white font-mono leading-none h-[13px]">
               云上虹
             </h1>
             <p className="text-[12px] font-calistoga tracking-[0.05em] text-tibetan-rainbow uppercase font-bold mt-1.5 whitespace-nowrap">
@@ -199,8 +200,8 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
         </div>
 
         {/* Action Utilities */}
-        <div className="flex items-center gap-4 shrink-0">
-          <div className="group relative flex items-center">
+        <div className="flex items-center gap-1 md:gap-4 shrink-0">
+          <div className="group relative hidden md:flex items-center">
             <input 
               type="text" 
               placeholder="探寻色彩..." 
@@ -286,7 +287,7 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
                 onClick={() => setDropdownOpen(v => !v)}
                 className="flex items-center gap-3 pl-4 border-l border-white/10 h-10 group"
               >
-                <div className="flex flex-col items-end -space-y-0.5">
+                <div className="hidden sm:flex flex-col items-end -space-y-0.5">
                   <span className="text-[10px] font-bold tracking-widest text-white transition-colors uppercase truncate max-w-[100px] flex items-center gap-1">
                     {displayName}
                     <ChevronDown size={10} className={cn("transition-transform", dropdownOpen && "rotate-180")} />
@@ -357,23 +358,68 @@ export const Navbar = ({ onOpenAuth }: { onOpenAuth: () => void }) => {
               )}
             </div>
           ) : (
-            <button 
-              onClick={onOpenAuth}
-              className="group relative flex items-center gap-3 pl-4 border-l border-white/10 h-10"
-            >
-              <div className="flex flex-col items-end -space-y-0.5">
-                <span className="text-[10px] font-bold text-white transition-all flex items-center gap-1">
-                  登录 <ArrowRight size={10} className="group-hover:translate-x-1 transition-transform" />
-                </span>
-              </div>
-              <div className="w-8 h-8 rounded-none border border-white/10 flex items-center justify-center group-hover:border-iris-primary transition-colors bg-white/5 overflow-hidden relative">
-                 <User size={13} className="text-white/50 group-hover:text-white transition-colors" />
-                 <div className="absolute bottom-0 left-0 w-full h-[1px] bg-iris-primary scale-x-0 group-hover:scale-x-100 transition-transform origin-left" />
-              </div>
-            </button>
+            <div className="flex items-center gap-2 pl-3 md:pl-4 border-l border-white/10 h-10">
+              <span className="hidden sm:block text-[9px] tracking-widest text-iris-gold/80 uppercase">游客</span>
+              <button 
+                onClick={onOpenAuth}
+                aria-label="登录"
+                className="group relative flex items-center gap-2 md:gap-3 h-10"
+              >
+                <div className="hidden sm:flex flex-col items-end -space-y-0.5">
+                  <span className="text-[10px] font-bold text-white transition-all flex items-center gap-1">
+                    登录 <ArrowRight size={10} className="group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </div>
+                <div className="w-8 h-8 rounded-none border border-white/10 flex items-center justify-center group-hover:border-iris-primary transition-colors bg-white/5 overflow-hidden relative">
+                   <User size={13} className="text-white/50 group-hover:text-white transition-colors" />
+                   <div className="absolute bottom-0 left-0 w-full h-[1px] bg-iris-primary scale-x-0 group-hover:scale-x-100 transition-transform origin-left" />
+                </div>
+              </button>
+            </div>
           )}
+
+          <button
+            type="button"
+            aria-label={menuOpen ? '关闭菜单' : '打开菜单'}
+            onClick={() => setMenuOpen(v => !v)}
+            className="md:hidden p-2 text-white/80 hover:text-white"
+          >
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
       </nav>
+
+      {menuOpen && (
+        <div className="fixed inset-0 z-[99] md:hidden bg-iris-dark-brown pt-16 overflow-y-auto">
+          <div className="flex flex-col px-6 py-6 gap-1">
+            {[
+              { href: '/#archive', label: '摄影档案 ARCHIVE' },
+              { href: '/#palette', label: '色卡 PALETTE' },
+              { href: '/#subject', label: '服饰主题 SUBJECT' },
+              { href: '/#map', label: '文化地图 REGIONS' },
+              { href: '/#crafts', label: '染料图谱 CRAFTS' },
+              { href: '/color-spectrum', label: '国色光谱 SPECTRUM' },
+            ].map(item => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={(e) => {
+                  if (item.href.startsWith('/color-spectrum')) {
+                    e.preventDefault();
+                    setMenuOpen(false);
+                    navigate('/color-spectrum');
+                    return;
+                  }
+                  setMenuOpen(false);
+                }}
+                className="py-3 border-b border-white/10 text-white/80 text-sm tracking-[0.2em] uppercase"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       <ProfilePanel
         isOpen={profileOpen}

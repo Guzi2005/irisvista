@@ -10,23 +10,27 @@ import { ArticlesSection } from './ArticlesSection';
 import { CraftsSection } from './CraftsSection';
 import { MapSection } from './MapSection';
 import { AuthModal } from '@/src/components/AuthModal';
+import { useIsMobile } from '@/src/lib/useIsMobile';
 
 export const HomePage = () => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [heroEntered, setHeroEntered] = useState(false);
   const location = useLocation();
+  const isMobile = useIsMobile();
 
-  // When returning from a subpage, scroll to quick-entry section instead of Hero
   useEffect(() => {
     const state = location.state as { scrollTo?: string } | null;
     const params = new URLSearchParams(location.search);
-    const shouldScroll = state?.scrollTo === 'quick-entry' || params.get('scrollTo') === 'quick-entry';
+    const scrollTo = state?.scrollTo || params.get('scrollTo');
+    const shouldScroll = scrollTo === 'quick-entry' || !!scrollTo;
 
     if (shouldScroll) {
-      // Replace state/URL so back button doesn't re-trigger
+      setHeroEntered(true);
       window.history.replaceState({}, document.title, window.location.pathname);
-      // Wait for DOM to render, then scroll
       const timer = setTimeout(() => {
-        const el = document.getElementById('quick-entry');
+        const el =
+          document.getElementById(scrollTo === 'quick-entry' ? 'quick-entry' : scrollTo || '') ||
+          document.getElementById('quick-entry');
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
@@ -35,19 +39,41 @@ export const HomePage = () => {
     }
   }, [location.state, location.search]);
 
+  useEffect(() => {
+    if (!isMobile || heroEntered) {
+      document.body.style.overflow = '';
+      return;
+    }
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMobile, heroEntered]);
+
+  const heroMode = !isMobile ? 'desktop' : heroEntered ? 'compact' : 'cover';
+
   return (
     <div className="flex flex-col min-h-screen selection:bg-iris-gold/30">
-      <Navbar onOpenAuth={() => setIsAuthModalOpen(true)} />
+      {(heroMode !== 'cover') && (
+        <Navbar onOpenAuth={() => setIsAuthModalOpen(true)} />
+      )}
       <main className="relative">
-        {/* Hero as a sticky cover */}
-        <div className="relative h-[180vh]">
-          <div className="sticky top-0 h-screen overflow-hidden">
-            <HeroSection />
+        {heroMode === 'desktop' ? (
+          <div className="relative h-[180vh]">
+            <div className="sticky top-0 h-screen overflow-hidden">
+              <HeroSection mode="desktop" />
+            </div>
           </div>
-        </div>
-        
-        {/* Sections follow after the cover lift/fade */}
-        <div className="relative z-30 bg-white">
+        ) : (
+          <div
+            className="relative overflow-hidden transition-[height] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ height: heroMode === 'cover' ? '100dvh' : '33dvh' }}
+          >
+            <HeroSection mode={heroMode} onEnter={() => setHeroEntered(true)} />
+          </div>
+        )}
+
+        <div id="quick-entry" className="relative z-30 bg-white">
           <PhotoArchive />
           <PaletteSection />
           <SubjectSection />
@@ -58,14 +84,14 @@ export const HomePage = () => {
         </div>
       </main>
       <Footer />
-      
+
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
     </div>
   );
 };
 
 const Footer = () => (
-  <footer className="bg-iris-accent py-20 px-6 md:px-12 text-iris-secondary">
+  <footer className="bg-iris-accent py-16 md:py-20 px-6 md:px-12 text-iris-secondary">
     <div className="grid grid-cols-1 md:grid-cols-4 gap-12 border-b border-white/10 pb-16">
       <div className="col-span-1 md:col-span-2">
         <h2 className="text-3xl font-serif text-white mb-6">云上虹 | IrisVista</h2>

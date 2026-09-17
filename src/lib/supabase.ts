@@ -268,24 +268,42 @@ export async function supabaseAdminDelete(table: string, id: { column: string; v
   return true;
 }
 
+/** Thenable no-op query so `.from().select()...then()` never throws when unconfigured. */
+function createUnavailableQuery() {
+  const result = Promise.resolve({ data: null, error: new Error('Supabase is not configured'), count: null });
+  const chain: any = (..._args: any[]) => chain;
+  return new Proxy(chain, {
+    get(_target, prop) {
+      if (prop === 'then') return result.then.bind(result);
+      if (prop === 'catch') return result.catch.bind(result);
+      if (prop === 'finally') return (result as any).finally?.bind(result);
+      return (..._args: any[]) => chain;
+    },
+    apply() {
+      return chain;
+    },
+  });
+}
+
 // Proxied supabase instance to intercept and provide seamless Auth fallback
 export const supabase = new Proxy({} as any, {
-  get(target, prop) {
+  get(_target, prop) {
     if (prop === 'auth') {
       if (isPlaceholder) {
         return mockAuth;
       }
       return realClient!.auth;
     }
-    // For other methods, fallback to real client if available or a no-op proxy
     if (realClient) {
       return (realClient as any)[prop];
     }
-    return new Proxy({} as any, {
-      get() {
-        return () => Promise.resolve({ data: null, error: new Error('Supabase is not configured') });
-      }
-    });
-  }
+    if (prop === 'from') {
+      return (_table: string) => createUnavailableQuery();
+    }
+    if (prop === 'rpc' || prop === 'schema') {
+      return (..._args: any[]) => createUnavailableQuery();
+    }
+    return (..._args: any[]) => createUnavailableQuery();
+  },
 });
 

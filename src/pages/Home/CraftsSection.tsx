@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SectionTitle } from '@/src/components/SectionTitle';
 import { supabase } from '@/src/lib/supabase';
+import { useIsMobile } from '@/src/lib/useIsMobile';
 import * as d3 from 'd3';
 
 // ==================== Types ====================
@@ -352,6 +353,7 @@ function buildGraphFromData(
 // ==================== Component ====================
 export const CraftsSection = () => {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -484,8 +486,16 @@ export const CraftsSection = () => {
       svg.attr('viewBox', [0, 0, W, H]);
 
       const g = svg.append('g');
-      const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.3, 4]).on('zoom', (e) => g.attr('transform', e.transform));
+      const zoom = d3.zoom<SVGSVGElement, unknown>()
+        .scaleExtent([0.3, 4])
+        .filter((event) => {
+          // 触屏交给页面滚动，避免图谱窗口吞掉滑动
+          if (typeof event.type === 'string' && event.type.startsWith('touch')) return false;
+          return !event.button;
+        })
+        .on('zoom', (e) => g.attr('transform', e.transform));
       svg.call(zoom);
+      svg.on('dblclick.zoom', null);
 
       // Force simulation with 4 groups
       const groupX = (d: any) => {
@@ -711,8 +721,23 @@ export const CraftsSection = () => {
     }
   }, [selectedFilters]);
 
+  if (isMobile) {
+    return (
+      <section id="crafts" className="py-10 px-4 bg-[#0f1117] scroll-mt-16">
+        <div className="rounded-lg border border-white/10 bg-white/10 backdrop-blur-md px-3 pt-3 text-white">
+          <SectionTitle
+            title="CRAFTS & MATERIALS"
+            subtitle="本草金石：颜料之源"
+            className="mb-0 border-white/10 pb-4"
+            onClick={() => navigate('/dye-encyclopedia')}
+          />
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section id="crafts" className="py-24 px-6 md:px-12 bg-[#0f1117]">
+    <section id="crafts" className="py-12 md:py-24 px-4 md:px-12 bg-[#0f1117] scroll-mt-16">
       <SectionTitle
         title="CRAFTS & MATERIALS"
         subtitle="本草金石：颜料之源"
@@ -769,8 +794,20 @@ export const CraftsSection = () => {
       </div>
 
       {/* Graph container */}
-      <div ref={containerRef} className="relative rounded-lg overflow-hidden" style={{ background: '#0f1117', minHeight: 700 }}>
-        <svg ref={svgRef} className="w-full" style={{ height: 700 }} />
+      <div
+        ref={containerRef}
+        className="relative rounded-lg overflow-hidden touch-pan-y"
+        style={{ background: '#0f1117' }}
+      >
+        <svg ref={svgRef} className="w-full h-[360px] md:h-[700px] max-md:pointer-events-none" />
+
+        <button
+          type="button"
+          onClick={() => navigate('/dye-encyclopedia')}
+          className="md:hidden absolute inset-x-4 bottom-4 z-10 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-white/80 text-[11px] tracking-widest py-2.5"
+        >
+          单指滑动页面 · 点此打开完整图谱
+        </button>
 
         {/* Tooltip */}
         <div
@@ -862,7 +899,7 @@ export const CraftsSection = () => {
 
         {/* Title */}
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center pointer-events-none">
-          <p className="text-[11px] text-white/30 tracking-[0.08em]">拖拽节点 · 滚轮缩放 · 悬浮查看详情</p>
+          <p className="hidden md:block text-[11px] text-white/30 tracking-[0.08em]">拖拽节点 · 滚轮缩放 · 悬浮查看详情</p>
         </div>
       </div>
     </section>

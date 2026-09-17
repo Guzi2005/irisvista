@@ -18,14 +18,29 @@ const Counter = ({ value, duration = 2 }: { value: number; duration?: number }) 
   return <>{count.toLocaleString()}</>;
 };
 
-export const HeroSection = () => {
+type HeroMode = 'desktop' | 'cover' | 'compact';
+
+export const HeroSection = ({
+  mode = 'desktop',
+  onEnter,
+}: {
+  mode?: HeroMode;
+  onEnter?: () => void;
+}) => {
   const { scrollY } = useScroll();
+  const parallax = mode === 'desktop';
+  const touchStart = React.useRef<{ x: number; y: number } | null>(null);
+
+  const tryEnter = () => {
+    if (mode === 'cover') onEnter?.();
+  };
 
   const y1 = useTransform(scrollY, [0, 1000], [0, 500]);
   const titleY = useTransform(scrollY, [0, 800], [0, -400]);
   const statsY = useTransform(scrollY, [0, 700], [0, -200]);
   const lineY = useTransform(scrollY, [0, 750], [0, -300]);
   const subtitleY = useTransform(scrollY, [0, 850], [0, -250]);
+  const lineWidth = useTransform(scrollY, [0, 300], [600, 200]);
 
   const opacity = useTransform(scrollY, [0, 1000], [1, 0]);
   const scale = useTransform(scrollY, [0, 1000], [1, 0.75]);
@@ -49,10 +64,10 @@ export const HeroSection = () => {
   };
 
   const bgImages = [
-    "/hero_bg.jpg.jpg",
-    "/hero_bg_p2.jpg",
-    "/hero_bg_p3.jpg",
-    "/hero_bg_p4.jpg"
+    "/hero_bg.webp",
+    "/hero_bg_p2.webp",
+    "/hero_bg_p3.webp",
+    "/hero_bg_p4.webp"
   ];
   const [currentBgIdx, setCurrentBgIdx] = useState(0);
 
@@ -112,43 +127,74 @@ export const HeroSection = () => {
   return (
     <motion.section
       onMouseMove={handleMouseMove}
-      style={{ backgroundColor: bgColor }}
-      className="relative h-screen w-full flex items-center justify-center overflow-hidden text-white"
+      onClick={tryEnter}
+      onTouchStart={(e) => {
+        const t = e.changedTouches[0];
+        touchStart.current = { x: t.clientX, y: t.clientY };
+      }}
+      onTouchEnd={(e) => {
+        if (mode !== 'cover' || !touchStart.current) return;
+        const t = e.changedTouches[0];
+        const dx = Math.abs(t.clientX - touchStart.current.x);
+        const dy = Math.abs(t.clientY - touchStart.current.y);
+        touchStart.current = null;
+        if (dx < 12 && dy < 12) onEnter?.();
+      }}
+      style={{ backgroundColor: parallax ? bgColor : '#1a1511' }}
+      className="relative h-full w-full flex items-center justify-center overflow-hidden text-white cursor-pointer md:cursor-default"
     >
       {/* Layer 0 — Full‑screen blurred background (deepest, fills all gaps) */}
-      <div className="absolute inset-0 z-0 select-none">
-        {bgImages.map((src, idx) => (
+      <div className="absolute inset-0 z-0 select-none pointer-events-none">
+        {bgImages.map((src, idx) => {
+          const isActive = idx === currentBgIdx;
+          const isNeighbor = idx === (currentBgIdx + bgImages.length - 1) % bgImages.length;
+          if (!isActive && !isNeighbor && idx !== 0) return null;
+          return (
           <motion.img
             key={`bgblur-${src}`}
             src={src}
             alt=""
             initial={{ opacity: idx === 0 ? 1 : 0 }}
-            animate={{ opacity: currentBgIdx === idx ? 1 : 0 }}
+            animate={{ opacity: isActive ? 1 : 0 }}
             transition={{ duration: 1.5, ease: "easeInOut" }}
             className="absolute inset-0 w-full h-full object-cover"
             style={{ filter: 'blur(48px) saturate(1.5)' }}
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            decoding="async"
           />
-        ))}
+          );
+        })}
       </div>
 
       {/* Layer 1 — Main sharp image (scale-110, animated), top edge feathered to blur layer */}
-      <motion.div className="absolute inset-0 z-[1] select-none"
-        style={{
+      <motion.div className="absolute inset-0 z-[1] select-none pointer-events-none"
+        style={parallax ? {
           y: y1, opacity, filter: `blur(${blur}px)`,
           maskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
           WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
+        } : {
+          maskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
         }}>
-        {bgImages.map((src, idx) => (
+        {bgImages.map((src, idx) => {
+          const isActive = idx === currentBgIdx;
+          const isNeighbor = idx === (currentBgIdx + bgImages.length - 1) % bgImages.length;
+          if (!isActive && !isNeighbor && idx !== 0) return null;
+          return (
           <motion.img
             key={src}
             src={src}
             alt=""
             initial={{ opacity: idx === 0 ? 1 : 0 }}
-            animate={{ opacity: currentBgIdx === idx ? 1 : 0 }}
+            animate={{ opacity: isActive ? 1 : 0 }}
             transition={{ duration: 1.5, ease: "easeInOut" }}
             className="absolute inset-0 w-full h-full object-cover scale-110"
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={idx === 0 ? 'high' : 'low'}
           />
-        ))}
+          );
+        })}
       </motion.div>
 
       {/* Fixed dark overlay — rich iris-toned gradient, never shifts */}
@@ -157,18 +203,18 @@ export const HeroSection = () => {
       />
 
       <motion.div
-        style={{ opacity: contentOpacity, scale }}
+        style={parallax ? { opacity: contentOpacity, scale } : undefined}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 1.2, ease: "easeOut" }}
-        className="relative z-10 text-center flex flex-col items-center max-w-6xl px-6"
+        className="relative z-10 text-center flex flex-col items-center max-w-6xl px-5 pointer-events-none"
       >
-        <motion.div style={{ y: titleY }} className="mb-0 flex flex-col items-center">
+        <motion.div style={parallax ? { y: titleY } : undefined} className="mb-0 flex flex-col items-center">
           <motion.h1
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.2, duration: 1 }}
-            className="text-[12rem] md:text-[20rem] font-calligraphy-thin text-white leading-none mb-0 drop-shadow-2xl flex items-center"
+            className={`${mode === 'compact' ? 'text-[2.15rem]' : 'text-[5.2rem]'} md:text-[20rem] font-calligraphy-thin text-white leading-none mb-0 drop-shadow-2xl flex items-center`}
           >
             云上<span
               className="inline-block font-calligraphy-thin cursor-default transition-all duration-300 transform"
@@ -188,7 +234,7 @@ export const HeroSection = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.8, duration: 1 }}
-            className="flex gap-[0.1em] text-5xl md:text-[8rem] font-display tracking-tight mt-[-4rem] md:mt-[-6rem] drop-shadow-lg"
+            className={`flex gap-[0.1em] ${mode === 'compact' ? 'text-lg mt-[-0.35rem]' : 'text-[2.6rem] mt-[-1.6rem]'} md:text-[8rem] font-display tracking-tight md:mt-[-6rem] drop-shadow-lg`}
           >
             <span className="text-iris-brand">I</span>
             <span className="text-iris-brand-blue">r</span>
@@ -203,28 +249,33 @@ export const HeroSection = () => {
         </motion.div>
 
         <motion.div
-          style={{ y: lineY, width: useTransform(scrollY, [0, 300], [600, 200]) }}
+          style={parallax ? { y: lineY, width: lineWidth } : undefined}
           initial={{ width: 0 }}
-          animate={{ width: 600 }}
+          animate={{ width: mode === 'compact' ? 120 : mode === 'cover' ? 180 : 600 }}
           transition={{ delay: 1, duration: 1 }}
-          className="h-[1px] bg-white/20 my-10"
+          className={`h-[1px] bg-white/20 ${mode === 'compact' ? 'my-3' : 'my-6 md:my-10'}`}
         />
 
         <motion.p
-          style={{ y: subtitleY }}
+          style={parallax ? { y: subtitleY } : undefined}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.2, duration: 1 }}
-          className="text-white/70 text-lg md:text-2xl font-light mb-16 tracking-[0.8em] max-w-4xl font-serif italic uppercase whitespace-nowrap"
+          className={`text-white/70 font-light font-serif italic uppercase ${
+            mode === 'compact'
+              ? 'hidden'
+              : 'text-sm md:text-2xl mb-8 md:mb-16 tracking-[0.25em] md:tracking-[0.8em] max-w-xs md:max-w-4xl whitespace-normal md:whitespace-nowrap'
+          }`}
         >
           — 民族服饰色彩数字人文平台 —
         </motion.p>
 
+        {mode !== 'compact' && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 2, duration: 1 }}
-          className="mt-8"
+          className="mt-4 md:mt-8"
         >
           <motion.div
             animate={{ y: [0, 12, 0] }}
@@ -232,16 +283,22 @@ export const HeroSection = () => {
           >
             <ChevronDown size={32} className="text-iris-gold/60" strokeWidth={1} />
           </motion.div>
+          {mode === 'cover' && (
+            <p className="mt-3 text-[11px] tracking-[0.35em] text-white/55 uppercase pointer-events-auto">点击进入</p>
+          )}
         </motion.div>
+        )}
       </motion.div>
 
-      <div className="absolute bottom-12 left-0 w-full px-12 flex justify-between items-end z-20">
+      <div className={`absolute left-0 w-full flex justify-between items-end z-20 pointer-events-none ${
+        mode === 'compact' ? 'bottom-3 px-5' : 'bottom-10 md:bottom-12 px-5 md:px-12'
+      }`}>
         <motion.div
-          style={{ y: statsY, opacity: contentOpacity }}
+          style={parallax ? { y: statsY, opacity: contentOpacity } : undefined}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.8 }}
-          className="flex gap-16 text-white"
+          className={`flex text-white ${mode === 'compact' ? 'gap-6' : 'gap-8 md:gap-16'}`}
         >
           <Stat value={stats.photos} label="PHOTO ARCHIVE" />
           <Stat value={stats.palettes} label="COLOR PALETTES" />
@@ -265,10 +322,10 @@ export const HeroSection = () => {
 
 const Stat = ({ value, label }: { value: number; label: string }) => (
   <div className="flex flex-col items-center">
-    <span className="text-3xl md:text-4xl font-serif text-iris-gold font-bold leading-tight">
+    <span className="text-xl md:text-4xl font-serif text-iris-gold font-bold leading-tight">
       <Counter value={value} />
     </span>
-    <span className="text-[10px] md:text-xs tracking-widest text-white/60 font-bold uppercase mt-1">
+    <span className="text-[8px] md:text-xs tracking-widest text-white/60 font-bold uppercase mt-1">
       {label}
     </span>
   </div>

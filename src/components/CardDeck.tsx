@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, ChevronRight } from 'lucide-react';
+import { useIsMobile } from '@/src/lib/useIsMobile';
+import { rgbToHex } from '@/src/utils/colorUtils';
+import type { StripeEntry } from '@/src/types';
 
 interface DeckItem {
   id: string;
@@ -7,6 +10,7 @@ interface DeckItem {
   title: string;
   author: string;
   views: number;
+  stripes?: StripeEntry[];
 }
 
 interface CardDeckProps {
@@ -30,9 +34,112 @@ function getCapsuleColor(index: number) {
   return CAPSULE_COLORS[index % CAPSULE_COLORS.length];
 }
 
+const THEME_HEX = [
+  '#408C91', '#C5B789', '#2E5575', '#8A987F', '#7B6637',
+  '#A9803D', '#3B615A', '#AD4C4E', '#5B4A9C', '#8C4356',
+];
+
+function hashN(s: string) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i);
+  return Math.abs(h);
+}
+
+function deriveHexes(seed: string, n = 3): string[] {
+  const h = hashN(seed);
+  return Array.from({ length: n }, (_, i) => THEME_HEX[(h + i * 3) % THEME_HEX.length]);
+}
+
+function sampleImageColors(src: string, timeout = 2200): Promise<string[]> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const finish = (colors: string[]) => {
+      if (settled) return;
+      settled = true;
+      resolve(colors);
+    };
+    const timer = window.setTimeout(() => finish([]), timeout);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 24;
+        canvas.height = 24;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          finish([]);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const data = ctx.getImageData(0, 0, 24, 24).data;
+        const buckets = new Map<string, { n: number; r: number; g: number; b: number }>();
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 140) continue;
+          const r = data[i] >> 4 << 4;
+          const g = data[i + 1] >> 4 << 4;
+          const b = data[i + 2] >> 4 << 4;
+          const key = `${r},${g},${b}`;
+          const cur = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+          cur.n += 1;
+          cur.r += data[i];
+          cur.g += data[i + 1];
+          cur.b += data[i + 2];
+          buckets.set(key, cur);
+        }
+        finish(
+          [...buckets.values()]
+            .sort((a, b) => b.n - a.n)
+            .slice(0, 4)
+            .map((t) => rgbToHex(t.r / t.n, t.g / t.n, t.b / t.n))
+        );
+      } catch {
+        finish([]);
+      }
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      finish([]);
+    };
+    img.crossOrigin = 'anonymous';
+    img.src = src;
+  });
+}
+
+const GLAZE: React.CSSProperties = {
+  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -2px 3px rgba(0,0,0,0.18)',
+};
+
+type BentoTile =
+  | { kind: 'photo'; key: string; item: DeckItem; col: number; row: number }
+  | { kind: 'color'; key: string; hex: string; col: number; row: number };
+
+function buildBentoTiles(items: DeckItem[], sampled: Record<string, string[]>): BentoTile[] {
+  const photoSpans: Array<[number, number]> = [[4, 3], [3, 2], [2, 2], [3, 3], [2, 3], [4, 2]];
+  const colorSpans: Array<[number, number]> = [[2, 2], [1, 2], [2, 1], [1, 1], [2, 2], [3, 1]];
+  const tiles: BentoTile[] = [];
+  items.forEach((item, i) => {
+    const [pc, pr] = photoSpans[i % photoSpans.length];
+    tiles.push({ kind: 'photo', key: `p-${item.id}`, item, col: pc, row: pr });
+
+    const fromStripes = (item.stripes || [])
+      .filter((s) => Number.isFinite(s.r))
+      .sort((a, b) => (b.ratio || 0) - (a.ratio || 0))
+      .map((s) => rgbToHex(s.r, s.g, s.b));
+    const colors = (fromStripes.length ? fromStripes : sampled[item.id] || deriveHexes(item.id + item.title));
+    const n = Math.min(colors.length, 1 + (i % 2));
+    for (let j = 0; j < n; j++) {
+      const [cc, cr] = colorSpans[(i + j) % colorSpans.length];
+      tiles.push({ kind: 'color', key: `c-${item.id}-${j}`, hex: colors[j], col: cc, row: cr });
+    }
+  });
+  return tiles;
+}
+
 export const CardDeck: React.FC<CardDeckProps> = ({ items, onItemClick, onViewMore }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [selectedItem, setSelectedItem] = useState<DeckItem | null>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -43,6 +150,35 @@ export const CardDeck: React.FC<CardDeckProps> = ({ items, onItemClick, onViewMo
   }, []);
 
   const displayCount = Math.min(items.length, 15);
+  const [sampled, setSampled] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    if (!isMobile) return;
+    let live = true;
+    const slice = items.slice(0, displayCount);
+    Promise.all(
+      slice.map(async (item) => {
+        if (item.stripes && item.stripes.length > 0) return [item.id, [] as string[]] as const;
+        const colors = await sampleImageColors(item.image);
+        return [item.id, colors] as const;
+      })
+    ).then((entries) => {
+      if (!live) return;
+      const next: Record<string, string[]> = {};
+      for (const [id, colors] of entries) {
+        if (colors.length) next[id] = colors;
+      }
+      setSampled(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [isMobile, items, displayCount]);
+
+  const bentoTiles = useMemo(
+    () => buildBentoTiles(items.slice(0, displayCount), sampled),
+    [items, displayCount, sampled]
+  );
   const cardW = 200;
   const step = 52; // overlap step — fixed layout, visual offset only on hover
   const totalW = cardW + displayCount * step;
@@ -55,7 +191,58 @@ export const CardDeck: React.FC<CardDeckProps> = ({ items, onItemClick, onViewMo
 
   return (
     <div className="w-full">
-      {/* Deck container — cards are statically positioned, hover only affects visual transform */}
+      {isMobile ? (
+        <div className="grid grid-cols-6 gap-[3px]" style={{ gridAutoRows: '48px' }}>
+          {bentoTiles.map((tile) => {
+            if (tile.kind === 'photo') {
+              return (
+                <button
+                  key={tile.key}
+                  type="button"
+                  onClick={() => setSelectedItem(tile.item)}
+                  className="relative overflow-hidden rounded-[3px] bg-stone-200 p-0"
+                  style={{ gridColumn: `span ${tile.col}`, gridRow: `span ${tile.row}`, ...GLAZE }}
+                >
+                  <img
+                    src={tile.item.image}
+                    alt={tile.item.title}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    draggable={false}
+                  />
+                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/18 via-transparent to-black/25" />
+                </button>
+              );
+            }
+            return (
+              <div
+                key={tile.key}
+                className="relative overflow-hidden rounded-[3px]"
+                style={{
+                  gridColumn: `span ${tile.col}`,
+                  gridRow: `span ${tile.row}`,
+                  backgroundColor: tile.hex,
+                  ...GLAZE,
+                }}
+                aria-hidden
+              >
+                <span className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/35 via-transparent to-black/20" />
+              </div>
+            );
+          })}
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={onViewMore}
+              className="relative overflow-hidden rounded-[3px] bg-[#F5F2EB] flex flex-col items-center justify-center gap-0.5 text-iris-dark-brown/50"
+              style={{ gridColumn: 'span 2', gridRow: 'span 2', ...GLAZE }}
+            >
+              <ChevronRight size={16} />
+              <span className="text-[9px] font-medium tracking-wide">More</span>
+              <span className="text-[9px]">{items.length}</span>
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="flex justify-center overflow-hidden" style={{ minHeight: '420px' }}>
         <div
           className="relative flex items-end"
@@ -193,6 +380,7 @@ export const CardDeck: React.FC<CardDeckProps> = ({ items, onItemClick, onViewMo
           )}
         </div>
       </div>
+      )}
 
       {/* Detail modal */}
       {selectedItem && (

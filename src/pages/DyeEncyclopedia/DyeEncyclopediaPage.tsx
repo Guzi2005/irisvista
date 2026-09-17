@@ -6,6 +6,7 @@ import { hexToRgbArray } from '@/src/utils/colorUtils';
 import { Navbar } from '@/src/components/Navbar';
 import { SectionTitle } from '@/src/components/SectionTitle';
 import { ArrowLeft, Info, Layers, Palette, Globe } from 'lucide-react';
+import { useIsMobile } from '@/src/lib/useIsMobile';
 import * as d3 from 'd3';
 
 // ==================== Types ====================
@@ -64,8 +65,15 @@ export const DyeEncyclopediaPage = () => {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('overview');
   const [graphStats, setGraphStats] = useState<{ colors: number; dyes: number; links: number } | null>(null);
   const [copyToast, setCopyToast] = useState<{ visible: boolean; text: string; hex: string }>({ visible: false, text: '', hex: '' });
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [graphUnlocked, setGraphUnlocked] = useState(false);
+  const graphUnlockedRef = useRef(false);
   const { fmt } = useColorMode();
+  const isMobile = useIsMobile();
+
+  useEffect(() => {
+    if (!isMobile) setSidebarOpen(true);
+  }, [isMobile]);
 
   const updateStats = useCallback((nodes: GraphNode[], links: LinkData[]) => {
     setGraphStats({
@@ -152,8 +160,17 @@ export const DyeEncyclopediaPage = () => {
       const H = containerRef.current!.clientHeight || 800;
       svg.attr('viewBox', [0, 0, W, H]);
       const g = svg.append('g');
-      const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.3, 4]).on('zoom', (e) => g.attr('transform', e.transform));
+      const zoom = d3.zoom<SVGSVGElement, unknown>()
+        .scaleExtent([0.3, 4])
+        .filter((event) => {
+          if (typeof event.type === 'string' && event.type.startsWith('touch')) {
+            return graphUnlockedRef.current;
+          }
+          return !event.button;
+        })
+        .on('zoom', (e) => g.attr('transform', e.transform));
       svg.call(zoom);
+      svg.on('dblclick.zoom', null);
 
       const groupX = (d: any) => {
         const grp = d.group ?? 3;
@@ -549,12 +566,11 @@ export const DyeEncyclopediaPage = () => {
       <div className="px-6 md:px-12 pt-24 pb-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link to="/?scrollTo=quick-entry" className="inline-flex items-center gap-2 text-iris-dark-brown/50 hover:text-iris-primary text-sm transition-colors">
-              <ArrowLeft size={16} /> 返回首页
+            <Link to="/?scrollTo=quick-entry" className="inline-flex items-center gap-2 text-iris-dark-brown/50 hover:text-iris-primary text-sm transition-colors shrink-0">
+              <ArrowLeft size={16} /> 返回
             </Link>
-            <span className="text-iris-dark-brown/20">|</span>
-            <span className="text-iris-dark-brown/70 font-medium tracking-wide">DYE ENCYCLOPEDIA</span>
-            <span className="text-iris-dark-brown/40 text-sm ml-1">染料百科</span>
+            <span className="text-iris-dark-brown/20 hidden sm:inline">|</span>
+            <span className="text-iris-dark-brown/70 font-medium tracking-wide truncate">染料百科</span>
           </div>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -570,7 +586,7 @@ export const DyeEncyclopediaPage = () => {
       <div className="flex-1 flex min-h-0">
         {/* Sidebar */}
         {sidebarOpen && (
-          <aside className="w-[320px] shrink-0 border-r border-iris-secondary/30 flex flex-col bg-white/80 backdrop-blur-sm overflow-y-auto ml-6 md:ml-12 rounded-l-xl shadow-sm">
+          <aside className="fixed md:static inset-y-0 left-0 z-40 w-[min(320px,88vw)] md:w-[320px] shrink-0 border-r border-iris-secondary/30 flex flex-col bg-white/95 md:bg-white/80 backdrop-blur-sm overflow-y-auto md:ml-12 rounded-none md:rounded-l-xl shadow-sm pt-16 md:pt-0">
             {/* Tabs */}
             <div className="flex border-b border-iris-secondary/20 shrink-0">
               {[
@@ -784,8 +800,37 @@ export const DyeEncyclopediaPage = () => {
         )}
 
         {/* Graph area */}
-        <main ref={containerRef} className={`flex-1 min-w-0 relative ${sidebarOpen ? '' : 'ml-6 md:ml-12'}`}>
-          <svg ref={svgRef} className="absolute inset-0 w-full h-full" />
+        <main
+          ref={containerRef}
+          className={`flex-1 min-w-0 relative min-h-[60vh] ${sidebarOpen ? '' : 'ml-0 md:ml-12'} ${graphUnlocked ? 'touch-none' : 'touch-pan-y'}`}
+        >
+          <svg ref={svgRef} className={`absolute inset-0 w-full h-full ${!graphUnlocked ? 'max-md:pointer-events-none' : ''}`} />
+
+          {isMobile && !graphUnlocked && (
+            <button
+              type="button"
+              onClick={() => {
+                graphUnlockedRef.current = true;
+                setGraphUnlocked(true);
+              }}
+              className="absolute inset-x-4 bottom-6 z-10 rounded-full bg-iris-dark-brown/85 text-white text-[12px] tracking-widest py-3"
+            >
+              点按探索图谱 · 解锁后可拖拽缩放
+            </button>
+          )}
+
+          {isMobile && graphUnlocked && (
+            <button
+              type="button"
+              onClick={() => {
+                graphUnlockedRef.current = false;
+                setGraphUnlocked(false);
+              }}
+              className="absolute top-3 right-3 z-10 rounded-full bg-white/90 text-iris-dark-brown text-[11px] px-3 py-1.5 shadow"
+            >
+              退出探索
+            </button>
+          )}
 
           {/* Tooltip */}
           <div

@@ -29,6 +29,7 @@ import { SubmissionModal } from '../PaletteMaker/SubmissionModal';
 import { ExportModal } from './ExportModal';
 import { supabase, supabaseAdminPatch } from '@/src/lib/supabase';
 import { useAuth } from '@/src/contexts/AuthContext';
+import { useIsMobile } from '@/src/lib/useIsMobile';
 
 // Color name matching via 901-entry Chinese color dictionary (Euclidean distance)
 function getPreciseColorName(hex: string): string {
@@ -45,6 +46,7 @@ const DEMO_SAMPLE = { name: '人像风情原色', url: '/real_tibetan_portrait.j
 export const PaletteMakerPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const handleGoBack = () => { navigate('/'); };
 
   // ---- State (unchanged from original) ----
@@ -491,10 +493,11 @@ export const PaletteMakerPage: React.FC = () => {
   };
 
   // ---- Crop drag ----
-  const handleCropMouseDown = (e: React.MouseEvent, handle: string) => {
+  const handleCropPointerDown = (e: React.MouseEvent | React.TouchEvent, handle: string) => {
     e.stopPropagation(); e.preventDefault();
+    const point = 'touches' in e ? e.touches[0] : e;
     setIsDraggingCrop(handle);
-    dragStartPos.current = { clientX: e.clientX, clientY: e.clientY, initialX: cropX, initialY: cropY, initialW: cropW, initialH: cropH };
+    dragStartPos.current = { clientX: point.clientX, clientY: point.clientY, initialX: cropX, initialY: cropY, initialW: cropW, initialH: cropH };
   };
   const clampAspect = (w: number, h: number): [number, number] => {
     const ar = w / Math.max(h, 1);
@@ -502,11 +505,11 @@ export const PaletteMakerPage: React.FC = () => {
     if (ar > 4) return [w, Math.round(w / 4)];
     return [w, h];
   };
-  const handleCropMouseMove = (e: MouseEvent) => {
+  const applyCropMove = (clientX: number, clientY: number) => {
     if (!isDraggingCrop || !workspaceRef.current) return;
     const rect = workspaceRef.current.getBoundingClientRect();
-    const deltaXPct = ((e.clientX - dragStartPos.current.clientX) / rect.width) * 100;
-    const deltaYPct = ((e.clientY - dragStartPos.current.clientY) / rect.height) * 100;
+    const deltaXPct = ((clientX - dragStartPos.current.clientX) / rect.width) * 100;
+    const deltaYPct = ((clientY - dragStartPos.current.clientY) / rect.height) * 100;
     if (isDraggingCrop === 'box') {
       let nextX = dragStartPos.current.initialX + deltaXPct, nextY = dragStartPos.current.initialY + deltaYPct;
       if (nextX < 0) nextX = 0; if (nextX + cropW > 100) nextX = 100 - cropW;
@@ -543,13 +546,25 @@ export const PaletteMakerPage: React.FC = () => {
       }
     }
   };
-  const handleCropMouseUp = () => { setIsDraggingCrop(null); };
   useEffect(() => {
-    if (isDraggingCrop) {
-      window.addEventListener('mousemove', handleCropMouseMove);
-      window.addEventListener('mouseup', handleCropMouseUp);
-    }
-    return () => { window.removeEventListener('mousemove', handleCropMouseMove); window.removeEventListener('mouseup', handleCropMouseUp); };
+    if (!isDraggingCrop) return;
+    const onMove = (e: MouseEvent | TouchEvent) => {
+      const p = 'touches' in e ? e.touches[0] : e;
+      if (!p) return;
+      if ('touches' in e) e.preventDefault();
+      applyCropMove(p.clientX, p.clientY);
+    };
+    const onUp = () => setIsDraggingCrop(null);
+    window.addEventListener('mousemove', onMove as EventListener);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove as EventListener, { passive: false });
+    window.addEventListener('touchend', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove as EventListener);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove as EventListener);
+      window.removeEventListener('touchend', onUp);
+    };
   }, [isDraggingCrop, cropX, cropY, cropW, cropH]);
 
   // ---- Export code ----
@@ -732,8 +747,16 @@ export const PaletteMakerPage: React.FC = () => {
       {/* Rainbow accent bar */}
       <div className="h-[4px] w-full fixed top-16 left-0 right-0 z-40 bg-gradient-to-r from-[#5B4A9C] via-[#4A90D9] via-[#408C91] via-[#8A987F] via-[#A9803D] via-[#AD4C4E] to-[#C5B789]" />
 
+      {isMobile && (
+        <div className="fixed top-20 left-0 right-0 z-30 px-4">
+          <div className="mx-auto max-w-7xl bg-iris-dark-brown/90 text-white/80 text-[11px] px-3 py-2 rounded-b">
+            手机可单指拖选裁切框。完整多列织造仍建议用电脑。
+          </div>
+        </div>
+      )}
+
       {/* ===== THREE-CARD ACCORDION ===== */}
-      <main className="flex-1 mt-20 px-4 py-6 max-w-7xl w-full mx-auto flex gap-3 h-[calc(100vh-5rem)]">
+      <main className={`flex-1 px-4 py-6 max-w-7xl w-full mx-auto flex gap-3 ${isMobile ? 'flex-col mt-32 min-h-0 overflow-y-auto' : 'flex-row mt-20 h-[calc(100vh-5rem)] overflow-hidden'}`}>
         
         {/* ---- CARD 1: 裁切与提取 ---- */}
         <motion.div
@@ -842,7 +865,8 @@ export const PaletteMakerPage: React.FC = () => {
                   <div ref={workspaceRef} className="relative select-none">
                     <img src={imageSrc} alt="Source" className="max-h-[350px] max-w-full w-auto h-auto block select-none pointer-events-none opacity-80" />
                     <div style={{ left: `${cropX}%`, top: `${cropY}%`, width: `${cropW}%`, height: `${cropH}%` }}
-                      onMouseDown={(e) => handleCropMouseDown(e, 'box')}
+                      onMouseDown={(e) => handleCropPointerDown(e, 'box')}
+                      onTouchStart={(e) => handleCropPointerDown(e, 'box')}
                       className="absolute border-2 border-dashed border-iris-gold bg-iris-gold/10 flex items-center justify-center cursor-move z-10">
                       <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 opacity-30 pointer-events-none">
                         {Array.from({ length: 9 }).map((_, i) => <div key={i} className="border border-white/60" />)}
@@ -850,7 +874,8 @@ export const PaletteMakerPage: React.FC = () => {
                       <div className="absolute top-2 left-2 bg-iris-gold text-white text-[8px] font-mono px-1.5 py-0.5 pointer-events-none uppercase tracking-widest font-bold shadow-sm">裁切区域 ({cropW}×{cropH}%)</div>
                       {['nw', 'ne', 'sw', 'se'].map(corner => (
                         <div key={corner}
-                          onMouseDown={(e) => { e.stopPropagation(); handleCropMouseDown(e, corner); }}
+                          onMouseDown={(e) => { e.stopPropagation(); handleCropPointerDown(e, corner); }}
+                          onTouchStart={(e) => { e.stopPropagation(); handleCropPointerDown(e, corner); }}
                           className={`absolute w-3.5 h-3.5 bg-white border border-iris-gold shadow-md hover:bg-iris-gold transition-colors ${
                             corner === 'nw' ? '-top-1.5 -left-1.5 cursor-nw-resize' :
                             corner === 'ne' ? '-top-1.5 -right-1.5 cursor-ne-resize' :
@@ -1280,6 +1305,7 @@ export const PaletteMakerPage: React.FC = () => {
                 <button
                   onClick={() => {
                     if (stripes.length === 0) { triggerToast('请先提取色卡'); return; }
+                    if (!user) { triggerToast('游客无法写入公共库。请下载海报，或登录后再上传。'); return; }
                     setSubmissionOpen(true);
                   }}
                   disabled={stripes.length === 0}
@@ -1290,7 +1316,7 @@ export const PaletteMakerPage: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <span className="block text-sm font-serif font-bold text-iris-dark-brown group-hover:text-iris-primary transition-colors">一键上传</span>
-                    <span className="block text-[10px] text-stone-400 mt-0.5 leading-snug">提交色卡至数据库，永久保存并分享</span>
+                    <span className="block text-[10px] text-stone-400 mt-0.5 leading-snug">{user ? '提交色卡至数据库，永久保存并分享' : '游客请改用下载海报；登录后才能写入公共库'}</span>
                   </div>
                   <div className="ml-auto shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                     <ArrowRight size={16} className="text-iris-primary" />

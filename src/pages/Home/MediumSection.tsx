@@ -51,12 +51,12 @@ export const MediumSection = () => {
     { id: 2, icon: <Droplets size={28} />, label: "染料百科", sub: "DYES", action: () => navigate('/dye-encyclopedia') },
     { id: 3, icon: <Upload size={28} />, label: "我要上传", sub: "UPLOAD", action: () => setUploadOpen(true) },
     { id: 4, icon: <MessageSquare size={28} />, label: "专家点评", sub: "EXPERTS", action: () => navigate('/expert-reviews') },
-    { id: 5, icon: <Brush size={28} />, label: "色卡制作", sub: "CRAFT", action: () => navigate('/iris-loom') },
+    { id: 5, icon: <Brush size={28} />, label: "虹织工坊", sub: "IRISLOOM", action: () => navigate('/iris-loom') },
   ];
 
   return (
     <>
-      <section id="quick-entry" className="bg-iris-dark-teal py-20 px-6 md:px-12 flex flex-wrap items-center justify-center gap-16 md:gap-32 relative overflow-hidden">
+      <section id="medium" className="bg-iris-dark-teal py-12 md:py-20 px-6 md:px-12 flex flex-wrap items-center justify-center gap-10 md:gap-32 relative overflow-hidden">
         {/* Decorative Rainbow Line */}
         <div className="absolute top-0 left-0 w-full h-[3px] bg-iris-rainbow" />
         

@@ -69,68 +69,75 @@ const REGION_LABELS: Record<string, string> = {
 export const MapSection = () => {
   const [regions, setRegions] = useState<RegionData[]>(DEFAULT_REGIONS);
   const [selectedRegion, setSelectedRegion] = useState<RegionData>(DEFAULT_REGIONS[0]);
+  const [cityCounts, setCityCounts] = useState<{ name: string; count: number }[]>([]);
 
   useEffect(() => {
     async function fetchRegions() {
-      // Get provinces (parent_region_id IS NULL)
-      const { data: provinces } = await supabase
-        .from('regions')
-        .select('*')
-        .is('parent_region_id', null)
-        .order('region_id');
+      const [{ data: allRegions }, { data: images }] = await Promise.all([
+        supabase.from('regions').select('region_id, region_name, parent_region_id'),
+        supabase.from('images').select('region_id'),
+      ]);
 
-      if (!provinces) return;
+      const byId = new Map(
+        (allRegions || []).map((r: any) => [r.region_id as number, r as {
+          region_id: number;
+          region_name: string;
+          parent_region_id?: number;
+        }])
+      );
+      const ridgeKeys = Object.keys(REGION_POSITIONS);
+      const ridgeCounts = new Map<string, number>();
+      const extra = new Map<string, number>();
 
-      // Get all regions for image count
-      const { data: images } = await supabase
-        .from('images')
-        .select('region_id');
+      const aliasesOf = (key: string) => {
+        const short = key
+          .replace(/市$/, '')
+          .replace('白族自治州', '')
+          .replace('彝族自治州', '')
+          .replace('藏族羌族自治州', '');
+        return [key, short, `${short}市`];
+      };
 
-      const countMap = new Map<number, number>();
-      if (images) {
-        for (const img of images as any[]) {
-          if (img.region_id) {
-            countMap.set(img.region_id, (countMap.get(img.region_id) || 0) + 1);
+      for (const img of images || []) {
+        if (!(img as any).region_id) continue;
+        let current = byId.get((img as any).region_id);
+        const seen = new Set<number>();
+        let placed = false;
+        while (current && !seen.has(current.region_id)) {
+          seen.add(current.region_id);
+          const hit = ridgeKeys.find((key) =>
+            aliasesOf(key).some((alias) =>
+              current.region_name === alias || current.region_name.includes(alias)
+            )
+          );
+          if (hit) {
+            ridgeCounts.set(hit, (ridgeCounts.get(hit) || 0) + 1);
+            placed = true;
+            break;
           }
+          current = current.parent_region_id ? byId.get(current.parent_region_id) : undefined;
+        }
+        if (!placed) {
+          const leaf = byId.get((img as any).region_id);
+          if (leaf) extra.set(leaf.region_name, (extra.get(leaf.region_name) || 0) + 1);
         }
       }
 
-      // Aggregate counts: province count = sum of children
-      const provincesWithCounts = provinces.map((p: any) => {
-        let total = countMap.get(p.region_id) || 0;
-        return { ...p, image_count: total };
+      const next = DEFAULT_REGIONS.map((region) => {
+        const key = ridgeKeys.find((k) =>
+          k.includes(region.region_name) || region.region_name.includes(k.replace(/市$/, ''))
+        );
+        return { ...region, image_count: (key ? ridgeCounts.get(key) : 0) || 0 };
       });
 
-      // Map to our visual layout
-      const nameToKey = [
-        '拉萨市', '林芝市', '日喀则市',
-        '香格里拉市', '丽江市', '大理白族自治州', '昆明市',
-        '凉山彝族自治州', '阿坝藏族羌族自治州', '成都市',
-        '贵阳市',
-        '西宁市', '兰州市', '重庆市',
-      ];
-      const mappedRegions: RegionData[] = nameToKey.map(name => {
-        const region = provincesWithCounts.find((r: any) => r.region_name === name) ||
-          provincesWithCounts.find((r: any) => r.region_name.includes(name.replace('市', '')));
-        const pos = REGION_POSITIONS[name] || { x: 50, y: 300, alt: 1000 };
-        const shortName = name.replace('市', '').replace('白族自治州', '').replace('彝族自治州', '').replace('藏族羌族自治州', '');
-
-        return {
-          region_id: region?.region_id || 0,
-          region_name: shortName,
-          parent_region_id: region?.parent_region_id,
-          description: region?.description || '',
-          image_count: region?.image_count || 0,
-          x: pos.x,
-          y: pos.y,
-          alt: pos.alt,
-        };
-      }).filter(r => r.region_id > 0);
-
-      if (mappedRegions.length > 0) {
-        setRegions(mappedRegions);
-        setSelectedRegion(mappedRegions[0]);
-      }
+      setRegions(next);
+      setSelectedRegion(next[0]);
+      setCityCounts(
+        [...extra.entries()]
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 24)
+      );
     }
 
     fetchRegions();
@@ -152,11 +159,11 @@ export const MapSection = () => {
   }, '');
 
   return (
-    <section id="map" className="py-24 px-6 md:px-12 bg-iris-secondary/10 overflow-hidden">
+    <section id="map" className="py-12 md:py-24 px-4 md:px-12 bg-iris-secondary/10 overflow-hidden scroll-mt-16">
       <SectionTitle title="CULTURAL MAP" subtitle="高原山脊：文化中心分布" />
 
-      <div className="straight-border bg-white p-6 md:p-20 flex flex-col items-center relative min-h-[600px]">
-        <div className="w-full max-w-5xl h-[500px] relative">
+      <div className="straight-border bg-white p-4 md:p-20 flex flex-col items-center relative min-h-[420px] md:min-h-[600px]">
+        <div className="w-full max-w-5xl h-[340px] md:h-[500px] relative overflow-x-auto">
           <svg viewBox="0 0 1000 500" className="absolute inset-0 w-full h-full overflow-visible">
             {[100, 200, 300, 400].map(y => (
               <line key={y} x1="0" y1={y} x2="1000" y2={y} stroke="currentColor" className="text-iris-dark-brown/5" strokeDasharray="2,4" />
@@ -201,6 +208,7 @@ export const MapSection = () => {
               className="absolute group z-10 cursor-pointer -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${region.x}%`, top: region.y }}
               onMouseEnter={() => setSelectedRegion(region)}
+              onClick={() => setSelectedRegion(region)}
             >
               <motion.div
                 whileHover={{ scale: 1.5 }}
@@ -229,7 +237,7 @@ export const MapSection = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="absolute left-0 bottom-0 w-full md:w-80 bg-iris-dark-brown text-white p-10 straight-border shadow-2xl z-20"
+                className="absolute left-0 bottom-0 w-full md:w-80 bg-iris-dark-brown text-white p-6 md:p-10 straight-border shadow-2xl z-20"
               >
                 <div className="mb-4">
                   <h4 className="text-2xl font-serif font-bold text-iris-gold">{selectedRegion.region_name}</h4>
@@ -273,6 +281,36 @@ export const MapSection = () => {
           </div>
         </div>
       </div>
+
+      {cityCounts.length > 0 && (
+        <div className="mt-8 max-w-5xl mx-auto">
+          <h5 className="text-[10px] font-bold tracking-[0.4em] text-iris-dark-brown/50 uppercase mb-3">
+            未上山脊的市级计数
+          </h5>
+          <div className="flex flex-wrap gap-2">
+            {cityCounts.map((city) => (
+              <span key={city.name} className="text-xs px-2.5 py-1 bg-white border border-iris-dark-brown/10 text-iris-dark-brown/70">
+                {city.name} · {city.count}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {cityCounts.length > 0 && (
+        <div className="mt-8 max-w-5xl mx-auto">
+          <h5 className="text-[10px] font-bold tracking-[0.4em] text-iris-dark-brown/50 uppercase mb-3">
+            未上山脊的市级计数
+          </h5>
+          <div className="flex flex-wrap gap-2">
+            {cityCounts.map((city) => (
+              <span key={city.name} className="text-xs px-2.5 py-1 bg-white border border-iris-dark-brown/10 text-iris-dark-brown/70">
+                {city.name} · {city.count}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="mt-12 text-center text-[10px] text-iris-dark-brown/40 uppercase tracking-[0.6em] font-bold italic">
         ✧ Spatial distribution of cultural heritage centers across the topographic ridge ✧

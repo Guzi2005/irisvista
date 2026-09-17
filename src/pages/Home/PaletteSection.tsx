@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom';
 
 import { supabase } from '@/src/lib/supabase';
 import { SectionTitle } from '@/src/components/SectionTitle';
-import { ImageCard } from '@/src/components/ImageCard';
 import { StripeVis } from '@/src/components/StripeVis';
 import { CropOverlay } from '@/src/components/CropOverlay';
 import { GalleryModal } from '@/src/components/GalleryModal';
+import { useIsMobile } from '@/src/lib/useIsMobile';
 import type { StripeEntry } from '@/src/types';
 
 const PAGE_SIZE = 16;
-const HOME_LIMIT = 8; // 首页最多显示 8 张（2 页）
+const HOME_LIMIT = 12;
 
 interface PaletteItem {
   id: number;
@@ -57,7 +57,6 @@ const FALLBACK_ITEMS: PaletteItem[] = [
 ];
 
 export const PaletteSection = () => {
-  const navigate = useNavigate();
   const [items, setItems] = useState<PaletteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -132,7 +131,7 @@ export const PaletteSection = () => {
 
   if (loading) {
     return (
-      <section id="palette" className="py-24 px-6 md:px-12 bg-[#F5F2EB]">
+      <section id="palette" className="py-12 md:py-24 px-4 md:px-12 bg-[#F5F2EB] scroll-mt-16">
         <SectionTitle title="PALETTE" subtitle="色卡" />
         <div className="text-center text-gray-400 py-12">Loading...</div>
       </section>
@@ -140,7 +139,7 @@ export const PaletteSection = () => {
   }
 
   return (
-    <section id="palette" className="py-24 px-6 md:px-12 bg-[#F5F2EB]">
+    <section id="palette" className="py-12 md:py-24 px-4 md:px-12 bg-[#F5F2EB] scroll-mt-16">
       <SectionTitle
         title="PALETTE"
         subtitle="色卡"
@@ -149,24 +148,7 @@ export const PaletteSection = () => {
       {items.length === 0 ? (
         <div className="text-center text-gray-400 py-12 text-sm">暂无色卡数据，上传图片后使用 IRISLOOM 提取</div>
       ) : (
-        <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 max-w-6xl mx-auto">
-            {items.slice(0, HOME_LIMIT).map(item => (
-              <ImageCard
-                key={item.id}
-                image={item.image}
-                title={item.title}
-                author={item.author}
-                hideText
-                onClick={() => navigate(`/image/${item.id}`)}
-                overlay={<StripeVis stripes={item.stripes} />}
-                cropOverlay={item.crop ? <CropOverlay crop={item.crop} highlight={false} /> : undefined}
-                objectFit={item.crop ? 'contain' : 'cover'}
-                crop={item.crop}
-              />
-            ))}
-          </div>
-        </>
+        <PaletteAccordionRows items={items} />
       )}
 
       <GalleryModal
@@ -181,3 +163,85 @@ export const PaletteSection = () => {
     </section>
   );
 };
+
+function chunkRows<T>(arr: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) rows.push(arr.slice(i, i + size));
+  return rows;
+}
+
+function PaletteAccordionRows({ items }: { items: PaletteItem[] }) {
+  const navigate = useNavigate();
+  const isMobile = useIsMobile();
+  const cols = isMobile ? 4 : 5;
+  const rows = chunkRows(items.slice(0, HOME_LIMIT), cols);
+  const [openId, setOpenId] = useState<Record<number, number>>({});
+
+  return (
+    <div className="max-w-6xl mx-auto flex flex-col gap-2 md:gap-3">
+      {rows.map((row, rowIdx) => {
+        const expandedId = openId[rowIdx] ?? row[0].id;
+        return (
+          <div key={rowIdx} className="flex gap-1 md:gap-1.5 h-[148px] md:h-[220px]">
+            {row.map((item) => {
+              const open = item.id === expandedId;
+              return (
+                <div
+                  key={item.id}
+                  role="button"
+                  tabIndex={0}
+                  onMouseEnter={() => setOpenId((s) => ({ ...s, [rowIdx]: item.id }))}
+                  onClick={() => {
+                    if (open) navigate(`/image/${item.id}`);
+                    else setOpenId((s) => ({ ...s, [rowIdx]: item.id }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    if (open) navigate(`/image/${item.id}`);
+                    else setOpenId((s) => ({ ...s, [rowIdx]: item.id }));
+                  }}
+                  className="relative overflow-hidden straight-border bg-white cursor-pointer min-w-0"
+                  style={{
+                    flexGrow: open ? 1.6 : 0,
+                    flexShrink: 0,
+                    flexBasis: open ? '0%' : '36px',
+                    transition: 'flex-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1), flex-basis 0.5s cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                >
+                  <div className="flex h-full w-full">
+                    <div
+                      className="relative overflow-hidden min-w-0"
+                      style={{
+                        flex: open ? '1 1 auto' : '0 0 0px',
+                        opacity: open ? 1 : 0,
+                        transition: 'flex 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease',
+                      }}
+                    >
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className={`absolute inset-0 w-full h-full ${item.crop ? 'object-contain' : 'object-cover'}`}
+                        style={item.crop ? { objectPosition: `${item.crop.x + item.crop.w / 2}% 50%` } : undefined}
+                      />
+                      {item.crop ? <CropOverlay crop={item.crop} highlight={false} /> : null}
+                    </div>
+                    <div
+                      className="h-full shrink-0"
+                      style={{
+                        width: open ? '30%' : '100%',
+                        minWidth: 36,
+                        transition: 'width 0.5s cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                    >
+                      <StripeVis stripes={item.stripes} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
